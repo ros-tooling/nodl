@@ -110,6 +110,11 @@ class CppPlanner(CodegenPlanner[CodegenCpp]):
         self._base_class = self.base_classes[0]
 
 
+def _plain_callback_groups(groups: dict[str, CallbackGroup]) -> dict[str, dict[str, list[str]]]:
+    """Reduce callback group models to the group name, category and endpoint names the shared helpers take."""
+    return {name: group.dict(exclude={'type'}, exclude_none=True) for name, group in groups.items()}
+
+
 def _validate_target_name(target_name: str) -> None:
     """Validate that *target_name* is a valid C++ identifier.
 
@@ -148,7 +153,7 @@ def cmake_deps(source: Path, target_name: str, *, include_prefix: str | None = N
     planner = CppPlanner()
     planned = plan(source, CODEGEN_CPP_SCHEMA, planner)
     doc = planned.doc
-    validate_callback_groups(planner.callback_groups, doc)
+    validate_callback_groups(_plain_callback_groups(planner.callback_groups), doc)
 
     has_parameters = bool(doc.parameters)
 
@@ -186,7 +191,7 @@ def generate_cpp(source: Path, target_name: str, *, include_prefix: str | None =
     planner = CppPlanner()
     planned = plan(source, CODEGEN_CPP_SCHEMA, planner)
     doc = planned.doc
-    validate_callback_groups(planner.callback_groups, doc)
+    validate_callback_groups(_plain_callback_groups(planner.callback_groups), doc)
     base = planner.base_class
 
     has_parameters = bool(doc.parameters)
