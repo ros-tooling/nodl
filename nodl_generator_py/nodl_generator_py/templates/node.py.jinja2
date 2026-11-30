@@ -140,7 +140,7 @@ class {{ class_name }}({{ base_class }}{% if subscriptions or service_servers or
         It runs for a set of any parameter of the node, including one that is not declared in NoDL.
         An exception propagates to the caller of the set.
     {% if lifecycle %}
-        A lifecycle node calls it only while configured, so while inactive or active.
+        A lifecycle node calls it only when ``is_configured()`` is true, so in the inactive and active states and never during a transition.
     {% endif %}
         """
     {% endif %}

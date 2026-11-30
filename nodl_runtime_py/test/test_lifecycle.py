@@ -272,13 +272,68 @@ def test_is_configured_is_false_after_shutdown(node, steps):
     assert not node.is_configured()
 
 
-def test_is_configured_is_true_in_handle_deactivate_on_shutdown_and_false_in_handle_shutdown(node):
+@pytest.mark.parametrize(
+    'hook, steps, trigger',
+    [
+        ('configure', [], 'configure'),
+        ('activate', ['configure'], 'activate'),
+        ('deactivate', ['configure', 'activate'], 'deactivate'),
+        ('cleanup', ['configure'], 'cleanup'),
+        ('shutdown', ['configure', 'activate'], 'shutdown'),
+        ('error', ['configure'], 'cleanup'),
+    ],
+)
+def test_is_configured_is_false_inside_every_hook(node, hook, steps, trigger):
+    for step in steps:
+        assert SUCCESS == getattr(node, f'trigger_{step}')()
+    if 'error' == hook:
+        node.results['cleanup'] = RuntimeError('hook failure')
     seen = []
-    node.handle_deactivate = lambda state: seen.append(('deactivate', node.is_configured())) or SUCCESS
-    node.handle_shutdown = lambda state: seen.append(('shutdown', node.is_configured())) or SUCCESS
-    activate(node)
-    assert SUCCESS == node.trigger_shutdown()
-    assert [('deactivate', True), ('shutdown', False)] == seen
+    original = getattr(node, f'handle_{hook}')
+    setattr(node, f'handle_{hook}', lambda state: seen.append(node.is_configured()) or original(state))
+    getattr(node, f'trigger_{trigger}')()
+    assert [False] == seen
+
+
+# (transition, results to return, the states to reach it from, and whether the node is configured afterwards)
+_FAILED_TRANSITIONS = [
+    ('configure', FAILURE, [], False),
+    ('configure', ERROR, [], False),
+    ('configure', RuntimeError('hook failure'), [], False),
+    ('activate', FAILURE, ['configure'], True),
+    ('activate', ERROR, ['configure'], False),
+    ('activate', RuntimeError('hook failure'), ['configure'], False),
+    ('deactivate', FAILURE, ['configure', 'activate'], True),
+    ('deactivate', ERROR, ['configure', 'activate'], False),
+    ('deactivate', RuntimeError('hook failure'), ['configure', 'activate'], False),
+    ('cleanup', FAILURE, ['configure'], True),
+    ('cleanup', ERROR, ['configure'], False),
+    ('cleanup', RuntimeError('hook failure'), ['configure'], False),
+]
+
+
+@pytest.mark.parametrize(
+    'transition, result, steps, configured',
+    _FAILED_TRANSITIONS,
+    ids=[f'{t}-{r if isinstance(r, Result) else "raise"}' for t, r, _, _ in _FAILED_TRANSITIONS],
+)
+def test_is_configured_after_a_transition_that_does_not_succeed(node, transition, result, steps, configured):
+    for step in steps:
+        assert SUCCESS == getattr(node, f'trigger_{step}')()
+    node.results[transition] = result
+    getattr(node, f'trigger_{transition}')()
+    assert configured == node.is_configured()
+    assert configured == (state_label(node) in ('inactive', 'active'))
+
+
+@pytest.mark.parametrize('steps', [0, 1, 2], ids=['unconfigured', 'inactive', 'active'])
+def test_is_configured_is_false_after_a_failed_shutdown(node, steps):
+    for trigger in (node.trigger_configure, node.trigger_activate)[:steps]:
+        assert SUCCESS == trigger()
+    node.results['shutdown'] = FAILURE
+    node.trigger_shutdown()
+    assert 'finalized' == state_label(node)
+    assert not node.is_configured()
 
 
 def test_is_configured_is_false_after_an_error_from_active(node):
@@ -301,13 +356,6 @@ def test_is_configured_is_false_after_a_finalizing_error(node):
     node.results['error'] = FAILURE
     node.trigger_deactivate()
     assert 'finalized' == state_label(node)
-    assert not node.is_configured()
-
-
-@pytest.mark.parametrize('result', [FAILURE, ERROR], ids=['failure', 'error'])
-def test_is_configured_is_unchanged_when_handle_configure_does_not_succeed(node, result):
-    node.results['configure'] = result
-    node.trigger_configure()
     assert not node.is_configured()
 
 

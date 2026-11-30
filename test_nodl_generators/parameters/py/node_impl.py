@@ -9,6 +9,9 @@ class GeneratedParametersNode(ParametersNodeBase):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.updates = []
+        self.hook_error = None
 
     def handle_parameter_update(self, params):
         self.updates.append(params.max_speed)
+        if self.hook_error is not None:
+            raise self.hook_error

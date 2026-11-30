@@ -60,3 +60,12 @@ def test_hook_is_not_called_and_params_are_unchanged_when_validation_rejects_the
     assert not result[0].successful
     assert node.params_.max_speed == 1.5
     assert node.updates == []
+
+
+def test_exception_from_the_hook_propagates_out_of_the_set_with_params_current(node):
+    node.hook_error = RuntimeError('hook failure')
+
+    with pytest.raises(RuntimeError, match='hook failure'):
+        node.set_parameters([Parameter('max_speed', value=2.5)])
+
+    assert node.params_.max_speed == 2.5

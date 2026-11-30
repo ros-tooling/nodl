@@ -50,7 +50,7 @@ class LifecycleNode(RclpyLifecycleNode):
     _nodl_deactivate_pending = False
     # True from the start of the creation of the slots until they are destroyed.
     _nodl_slots_locked = False
-    # True from a successful ``handle_configure`` until a successful ``handle_cleanup``, shutdown or error.
+    # True only in the inactive and active primary states, and false during every transition.
     _nodl_configured = False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -72,10 +72,10 @@ class LifecycleNode(RclpyLifecycleNode):
 
     @final
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Move from unconfigured to inactive. Calls ``handle_configure``, and ``is_configured`` is true after it returns SUCCESS."""
+        """Move from unconfigured to inactive. Calls ``handle_configure``."""
+        self._nodl_configured = False
         result = self.handle_configure(state)
-        if TransitionCallbackReturn.SUCCESS == result:
-            self._nodl_configured = True
+        self._nodl_configured = TransitionCallbackReturn.SUCCESS == result
         return result
 
     @final
@@ -86,6 +86,12 @@ class LifecycleNode(RclpyLifecycleNode):
         A result other than SUCCESS is returned, and an exception propagates.
         A slot that raises rolls back the slots created before it, and the exception propagates.
         """
+        self._nodl_configured = False
+        result = self._activate(state)
+        self._nodl_configured = TransitionCallbackReturn.ERROR != result
+        return result
+
+    def _activate(self, state: LifecycleState) -> TransitionCallbackReturn:
         self._nodl_deactivate_pending = False
         base_result = super().on_activate(state)
         if TransitionCallbackReturn.SUCCESS != base_result:
@@ -107,6 +113,12 @@ class LifecycleNode(RclpyLifecycleNode):
     @final
     def on_deactivate(self, state: LifecycleState) -> TransitionCallbackReturn:
         """Move from active to inactive. Calls ``handle_deactivate``, then destroys the slots and runs the standard deactivation if it succeeded."""
+        self._nodl_configured = False
+        result = self._deactivate(state)
+        self._nodl_configured = TransitionCallbackReturn.ERROR != result
+        return result
+
+    def _deactivate(self, state: LifecycleState) -> TransitionCallbackReturn:
         self._nodl_deactivate_pending = False
         hook_result = self.handle_deactivate(state)
         if TransitionCallbackReturn.SUCCESS != hook_result:
@@ -117,10 +129,10 @@ class LifecycleNode(RclpyLifecycleNode):
 
     @final
     def on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Move from inactive to unconfigured. Calls ``handle_cleanup``, and ``is_configured`` is false after it returns SUCCESS."""
+        """Move from inactive to unconfigured. Calls ``handle_cleanup``."""
+        self._nodl_configured = False
         result = self.handle_cleanup(state)
-        if TransitionCallbackReturn.SUCCESS == result:
-            self._nodl_configured = False
+        self._nodl_configured = TransitionCallbackReturn.FAILURE == result
         return result
 
     @final
@@ -130,8 +142,8 @@ class LifecycleNode(RclpyLifecycleNode):
         From the active state this runs ``handle_deactivate``, destroys the slots and runs the standard deactivation first.
         A shutdown cannot be vetoed, so the result of ``handle_deactivate`` is ignored and an exception from it is logged.
         """
-        self._end_active_state(state)
         self._nodl_configured = False
+        self._end_active_state(state)
         return self.handle_shutdown(state)
 
     @final
@@ -142,16 +154,17 @@ class LifecycleNode(RclpyLifecycleNode):
         then destroys the slots and runs the standard deactivation.
         The result of ``handle_deactivate`` is ignored and an exception from it is logged.
         """
-        self._end_active_state(state)
         self._nodl_configured = False
+        self._end_active_state(state)
         return self.handle_error(state)
 
     def is_configured(self) -> bool:
-        """Return whether the node is configured, which is true in the inactive and active states.
+        """Return whether the node is in the inactive or active primary state.
 
-        It is false in the unconfigured and finalized states.
-        It becomes true when ``handle_configure`` returns SUCCESS, and false when ``handle_cleanup`` returns SUCCESS and on shutdown and error.
-        ``handle_deactivate`` and the shutdown and error paths that end the active state still see it as true.
+        It is false in the unconfigured and finalized states and during every transition, including inside every ``handle_*`` hook.
+        Each transition callback clears it first and sets it from the primary state that the transition leaves the node in.
+        A failed transition that returns the node to the inactive or active state sets it again.
+        ERROR, an exception and shutdown leave it false.
         """
         return self._nodl_configured
 

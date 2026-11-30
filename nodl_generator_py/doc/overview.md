@@ -428,11 +428,15 @@ The hook follows these rules:
 - It cannot reject a change, so put validation in the NoDL parameter validators.
 - It runs inside the set of the parameter, so it must not set parameters.
 - An exception from it propagates to the caller of the set.
-- A lifecycle node calls it only while configured (`is_configured()` is true), so while inactive or active.
+- A lifecycle node calls it only when `is_configured()` is true, so in the inactive and active states and never during a transition.
   `self.params_` is current in every state.
 
-The parameter library copies the new values before a later on-set callback can reject the change.
-When another callback on the node rejects a set that the parameter library accepted, `self.params_` and the hook have the new values while the node keeps the old ones.
+A rejection by another on-set callback leaves `self.params_` ahead of the node's values.
+The parameter library copies the new values before a later callback can reject the change, so `self.params_` and the hook have the new values while the node keeps the old ones.
+
+A parameter set from another thread during a lifecycle transition updates `self.params_` without calling the hook, because the node is not configured while it transitions.
+The transition handler may already have read the old value.
+Sets through the parameter services are serialized with the transitions in the default callback group, so they are not affected.
 
 ## CLI reference
 
