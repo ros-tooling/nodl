@@ -20,3 +20,9 @@ parameters:
   enabled:
     type: bool
     default_value: true
+  pair_a:
+    type: int
+    default_value: 0
+  pair_b:
+    type: int
+    default_value: 0

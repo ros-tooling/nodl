@@ -22,12 +22,12 @@ class ParamsNode : public CppParamsNodeBase
 public:
   double max_speed() const
   {
-    return params_.max_speed;
+    return params()->max_speed;
   }
 
   std::string robot_name() const
   {
-    return params_.robot_name;
+    return params()->robot_name;
   }
 };
 

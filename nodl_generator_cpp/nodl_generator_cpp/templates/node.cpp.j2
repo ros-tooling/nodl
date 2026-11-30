@@ -14,7 +14,6 @@ namespace {{ namespace }}
 : {{ base_class }}("{{ node_name }}", options)
 {% if has_parameters %}
 , param_listener_(this->get_node_parameters_interface(), this->get_logger())
-, params_(param_listener_.get_params())
 {% endif %}
 {% if lifecycle %}
 {% for cli in service_clients %}
@@ -55,6 +54,15 @@ namespace {{ namespace }}
 {% endif %}
 {% if has_body %}
 {
+{% if has_parameters %}
+  params_ = std::make_shared<const {{ target_name }}::Params>(param_listener_.get_params());
+  param_listener_.setUserCallback(
+    [this](const {{ target_name }}::Params & updated) {
+      auto next = std::make_shared<const {{ target_name }}::Params>(updated);
+      const std::lock_guard<std::mutex> lock(params_mutex_);
+      params_.swap(next);
+    });
+{% endif %}
 {% if callback_groups %}
 
   // Create callback groups before their endpoints.

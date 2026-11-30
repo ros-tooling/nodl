@@ -314,7 +314,8 @@ The generated class uses visibility to separate concerns:
 | **Protected** | Publishers | `pub_<name>_` | Subclass needs `publish()`. |
 | **Protected** | Service clients | `cli_<name>_` | Subclass needs `async_send_request()`. |
 | **Protected** | Action clients | `action_cli_<name>_` | Subclass needs `async_send_goal()`. |
-| **Protected** | Parameter listener & params | `param_listener_`, `params_` | Subclass reads parameters. |
+| **Protected** | Parameter listener & snapshot accessor | `param_listener_`, `params()` | Subclass reads the current parameters. |
+| **Private** | Parameter snapshot | `params_`, `params_mutex_` | Wiring only, read through `params()`. |
 | **Protected, pure-virtual** | Subscription callbacks | `on_<name>(msg)` | Subclass implements business logic. |
 | **Protected, pure-virtual** | Service server callbacks | `on_<name>(request, response)` | Subclass implements business logic. |
 | **Protected, pure-virtual** | Action server callbacks | `on_<name>_goal()`, `on_<name>_cancel()`, `on_<name>_accepted()` | Subclass implements business logic. |
@@ -567,16 +568,40 @@ The NoDL parameter schema is a formalization of its implicit schema, so NoDL par
 The generator converts NoDL parameters to a YAML file in that format, then delegates to the library to produce the
 C++ parameter header.
 Dotted NoDL names remain flat in the source document, while the intermediate YAML is nested as that format requires.
-For example, `colour.r` is available as `params_.colour.r` and retains `colour.r` as its ROS parameter name.
+For example, `colour.r` is available as `params()->colour.r` and retains `colour.r` as its ROS parameter name.
 No `declare_parameter()` calls appear in the generated templates.
 
-The generated base class holds two protected members for parameter access:
+The generated base class keeps its parameter values current, and gives the subclass two protected members:
 
 ```cpp
 protected:
   my_node::ParamListener param_listener_;
-  my_node::Params params_;
+  std::shared_ptr<const my_node::Params> params() const;
 ```
+
+`params()` returns an immutable snapshot of the values.
+Each successful parameter update publishes a new snapshot, and a snapshot that was returned earlier never changes.
+The values stay current in every state of a lifecycle node, including while it is unconfigured.
+
+The snapshot is safe to read from any callback group and any executor thread.
+Bind it once to read several fields from the same version, because two calls to `params()` can return different versions:
+
+```cpp
+const auto p = params();
+const double ratio = p->numerator / p->denominator;
+```
+
+A set of several parameters, such as `set_parameters_atomically`, publishes one snapshot, so a reader never sees a mix of old and new values from that set.
+The base class holds no lock while subclass code runs, and a callback registered with `param_listener_.setUserCallback` replaces the one the base class installs, so subclasses do not register one.
+
+The snapshot follows `generate_parameter_library`, which updates in an on-set parameter callback.
+It is updated for every parameter set on the node, including those the library does not own.
+If a later on-set callback rejects the change, the snapshot already holds the new values while the node's parameters keep the old ones.
+NoDL cannot undo that, so reject changes through the NoDL `validation` of a parameter where possible.
+
+Migration: `BREAKING CHANGE:` the protected `params_` member is replaced by `params()`, which returns `std::shared_ptr<const Params>`.
+Replace `params_.x` with `params()->x`.
+Code that copied `params_` once at construction now sees later updates through `params()`.
 
 Parameters declared by providers and their includes (e.g. `use_sim_time` from `rclcpp::Node`) are not generated,
 and do not appear in the intermediate YAML or the generated header.

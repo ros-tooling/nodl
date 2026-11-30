@@ -51,6 +51,12 @@ public:
     return pub_status_->is_activated();
   }
 
+  /// The gain parameter, as the node sees it now.
+  double gain() const
+  {
+    return params()->gain;
+  }
+
   /// The service client member, as handed out now.
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr ping_client() const
   {
@@ -374,6 +380,19 @@ TEST_F(GeneratedLifecycleNode, ShutdownFromActiveDestroysTheSubscriptions)
   ASSERT_TRUE(change_state(Transition::TRANSITION_ACTIVE_SHUTDOWN));
 
   EXPECT_TRUE(wait_for([this] { return !graph_has_subscription("/cmd_vel") && !graph_has_subscription("/latched"); }));
+}
+
+TEST_F(GeneratedLifecycleNode, ParametersAreCurrentInEveryState)
+{
+  EXPECT_DOUBLE_EQ(1.0, node_->gain());
+
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 2.0)).successful);
+  EXPECT_DOUBLE_EQ(2.0, node_->gain());
+
+  ASSERT_TRUE(change_state(Transition::TRANSITION_CONFIGURE));
+  ASSERT_TRUE(change_state(Transition::TRANSITION_ACTIVATE));
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 3.0)).successful);
+  EXPECT_DOUBLE_EQ(3.0, node_->gain());
 }
 
 }  // namespace
