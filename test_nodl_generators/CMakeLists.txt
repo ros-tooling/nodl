@@ -74,6 +74,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_cpp_parameters parameters/cpp/test_node.cpp TIMEOUT 60)
   target_link_libraries(test_cpp_parameters cpp_params_node_base)
 
+  # Calls the parameter update hook of the generated node.
+  ament_add_gtest(test_cpp_parameter_hook parameters/cpp/test_hook.cpp TIMEOUT 60)
+  target_link_libraries(test_cpp_parameter_hook cpp_params_node_base)
+
   # Runs the generated lifecycle node against its subscriptions and publishers.
   # The behavior comes from the nodl_runtime_cpp base class.
   ament_add_gtest(test_cpp_lifecycle lifecycle/cpp/test_node.cpp TIMEOUT 60)

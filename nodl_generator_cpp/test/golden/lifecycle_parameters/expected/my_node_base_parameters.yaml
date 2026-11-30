@@ -1,0 +1,8 @@
+---
+my_node_base:
+  gain:
+    type: double
+    default_value: 1.0
+    description: ''
+    read_only: false
+    additional_constraints: ''

@@ -599,6 +599,32 @@ It is updated for every parameter set on the node, including those the library d
 If a later on-set callback rejects the change, the snapshot already holds the new values while the node's parameters keep the old ones.
 NoDL cannot undo that, so reject changes through the NoDL `validation` of a parameter where possible.
 
+To react to an update, override the protected `handle_parameter_update`, which the base class declares for a node with parameters:
+
+```cpp
+void handle_parameter_update(const my_node::Params & params) override
+{
+  controller_.set_gain(params.gain);
+}
+```
+
+The base class stores the new snapshot first, then calls the hook with it, holding no lock.
+The reference is valid for the call, so copy it or call `params()` to keep the values.
+The default does nothing, and the hook is not called for the initial values.
+A node without parameters has no hook.
+
+The hook has the following rules:
+
+- It is called for a change to any parameter of the node, not only the ones NoDL generated, and it does not say which changed.
+- It cannot reject a change, so reject a value through the NoDL `validation` of the parameter.
+- It must not set parameters, because rclcpp throws when an on-set callback does.
+- It runs on the thread that set the parameter, usually in the default callback group.
+- An exception propagates out of the call that set the parameter, for example `set_parameter` throws it.
+  The new snapshot is already in place by then.
+- A lifecycle node calls it only while the node is inactive or active.
+  The state is read when the update arrives, so an update that arrives during a transition does not call it.
+  `params()` is current in every state, so read it in `on_configure` and `on_activate` for values set earlier.
+
 Migration: `BREAKING CHANGE:` the protected `params_` member is replaced by `params()`, which returns `std::shared_ptr<const Params>`.
 Replace `params_.x` with `params()->x`.
 Code that copied `params_` once at construction now sees later updates through `params()`.

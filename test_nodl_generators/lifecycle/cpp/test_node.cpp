@@ -7,6 +7,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <type_traits>
@@ -57,6 +58,13 @@ public:
     return params()->gain;
   }
 
+  /// The gain values the update hook was called with.
+  std::vector<double> hook_gains() const
+  {
+    const std::lock_guard<std::mutex> lock(hook_mutex_);
+    return hook_gains_;
+  }
+
   /// The service client member, as handed out now.
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr ping_client() const
   {
@@ -78,6 +86,12 @@ public:
   std::atomic<int> state_of_latched_sample{-1};
 
 protected:
+  void handle_parameter_update(const cpp_lifecycle_node_base::Params & updated) override
+  {
+    const std::lock_guard<std::mutex> lock(hook_mutex_);
+    hook_gains_.push_back(updated.gain);
+  }
+
   CallbackReturn handle_activate(const rclcpp_lifecycle::State & /*previous_state*/) override
   {
     if (auto client = cli_ping_.get()) {
@@ -106,6 +120,10 @@ protected:
   {
     response->success = true;
   }
+
+private:
+  mutable std::mutex hook_mutex_;
+  std::vector<double> hook_gains_;
 };
 
 /// Spins the node and a peer on a background thread, and requests transitions through the lifecycle service.
@@ -393,6 +411,27 @@ TEST_F(GeneratedLifecycleNode, ParametersAreCurrentInEveryState)
   ASSERT_TRUE(change_state(Transition::TRANSITION_ACTIVATE));
   ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 3.0)).successful);
   EXPECT_DOUBLE_EQ(3.0, node_->gain());
+}
+
+TEST_F(GeneratedLifecycleNode, ParameterUpdateHookRunsOnlyWhileInactiveOrActive)
+{
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 2.0)).successful);
+  EXPECT_TRUE(node_->hook_gains().empty());
+  EXPECT_DOUBLE_EQ(2.0, node_->gain());
+
+  ASSERT_TRUE(change_state(Transition::TRANSITION_CONFIGURE));
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 3.0)).successful);
+  EXPECT_EQ((std::vector<double>{3.0}), node_->hook_gains());
+
+  ASSERT_TRUE(change_state(Transition::TRANSITION_ACTIVATE));
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 4.0)).successful);
+  EXPECT_EQ((std::vector<double>{3.0, 4.0}), node_->hook_gains());
+
+  ASSERT_TRUE(change_state(Transition::TRANSITION_DEACTIVATE));
+  ASSERT_TRUE(change_state(Transition::TRANSITION_CLEANUP));
+  ASSERT_TRUE(node_->set_parameter(rclcpp::Parameter("gain", 5.0)).successful);
+  EXPECT_EQ((std::vector<double>{3.0, 4.0}), node_->hook_gains());
+  EXPECT_DOUBLE_EQ(5.0, node_->gain());
 }
 
 }  // namespace

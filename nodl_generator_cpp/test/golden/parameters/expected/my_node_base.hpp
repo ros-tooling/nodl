@@ -32,6 +32,20 @@ protected:
     return params_;
   }
 
+  /// @brief Called after a parameter update, with the new values.
+  ///
+  /// The default does nothing, and it is not called for the initial values.
+  /// It runs for a change to any parameter of the node, on the thread that set it, and holds no lock.
+  /// It cannot reject the change, so validate in the parameter's NoDL `validation`.
+  /// Do not set parameters from it.
+  /// An exception propagates to the caller that set the parameter.
+  /// `params` is valid for the call, so copy it or call `params()` to keep the values.
+  /// @param params The values after the update.
+  virtual void handle_parameter_update(const my_node_base::Params & params)
+  {
+    (void)params;
+  }
+
   // --- Publishers ---
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_status_;
 
