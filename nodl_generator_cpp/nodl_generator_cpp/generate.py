@@ -115,6 +115,11 @@ def _plain_callback_groups(groups: dict[str, CallbackGroup]) -> dict[str, dict[s
     return {name: group.dict(exclude={'type'}, exclude_none=True) for name, group in groups.items()}
 
 
+def _callback_group_types(groups: dict[str, CallbackGroup]) -> dict[str, str]:
+    """Map each callback group name to its type."""
+    return {name: group.type.value for name, group in groups.items()}
+
+
 def _validate_target_name(target_name: str) -> None:
     """Validate that *target_name* is a valid C++ identifier.
 
@@ -212,7 +217,8 @@ def generate_cpp(source: Path, target_name: str, *, include_prefix: str | None =
         namespace=planner.namespace,
         publisher_class=base.publisher_type,
         lifecycle=bool(base.lifecycle),
-        callback_groups=planner.callback_groups,
+        callback_groups=_plain_callback_groups(planner.callback_groups),
+        callback_group_types=_callback_group_types(planner.callback_groups),
     )
     if has_parameters:
         generated_files += [generate_genparamlib_yaml(target_name, doc.parameters, namespace=planner.namespace)]

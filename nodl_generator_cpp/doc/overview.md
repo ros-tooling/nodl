@@ -509,6 +509,8 @@ This example gives a subscription, a service client, an action server and an act
 See the [ROS callback groups guide](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/nodes/Working-with-nodes/Using-callback-groups.rst) for group types and executor behavior.
 On the tested Lyrical and Rolling versions, repeated invocations of one subscription serialize even in a reentrant group.
 Generated lifecycle nodes reuse the configured groups when recreating managed subscriptions and services on activation.
+`handle_parameter_update` does not run in a configured group, because it runs on the thread that sets the parameter.
+That is usually a parameter service call, which the node's default group serves.
 
 ### Walking the include tree
 
