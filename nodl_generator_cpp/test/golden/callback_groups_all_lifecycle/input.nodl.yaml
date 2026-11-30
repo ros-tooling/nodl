@@ -1,0 +1,54 @@
+---
+# Tests callback groups for all five endpoint categories.
+# Each group is initialized ahead of the endpoints that use it.
+
+nodl_version: 2
+
+include:
+  - ref: test://runtime_lifecycle_node
+
+codegen:
+  cpp:
+    role: NODE
+    callback_groups:
+      clients:
+        type: MUTUALLY_EXCLUSIVE
+        service_clients: [set_bool]
+        action_clients: [navigate]
+      servers:
+        type: REENTRANT
+        subscriptions: [work]
+        service_servers: [status]
+        action_servers: [fibonacci]
+
+subscriptions:
+  - name: work
+    type: std_msgs/msg/Empty
+    qos:
+      history: KEEP_LAST
+      depth: 10
+      reliability: RELIABLE
+  - name: unassigned
+    type: std_msgs/msg/Empty
+    qos:
+      history: KEEP_LAST
+      depth: 10
+      reliability: RELIABLE
+
+service_servers:
+  - name: status
+    type: std_srvs/srv/Trigger
+
+service_clients:
+  - name: set_bool
+    type: std_srvs/srv/SetBool
+  - name: unassigned_client
+    type: std_srvs/srv/Trigger
+
+action_servers:
+  - name: fibonacci
+    type: example_interfaces/action/Fibonacci
+
+action_clients:
+  - name: navigate
+    type: nav2_msgs/action/NavigateToPose

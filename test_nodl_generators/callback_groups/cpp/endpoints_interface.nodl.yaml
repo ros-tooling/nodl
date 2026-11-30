@@ -1,0 +1,22 @@
+---
+nodl_version: 2
+
+subscriptions:
+  - name: work
+    type: std_msgs/msg/Empty
+    qos:
+      history: KEEP_LAST
+      depth: 10
+      reliability: RELIABLE
+
+service_clients:
+  - name: peer
+    type: std_srvs/srv/Trigger
+
+action_servers:
+  - name: count
+    type: example_interfaces/action/Fibonacci
+
+action_clients:
+  - name: remote
+    type: example_interfaces/action/Fibonacci

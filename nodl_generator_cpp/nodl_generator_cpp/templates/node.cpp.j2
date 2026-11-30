@@ -1,7 +1,7 @@
-{% set has_body = callback_groups or publishers or (subscriptions and not lifecycle) or (service_servers and not lifecycle) or (service_clients and not lifecycle) or action_servers or (action_clients and not lifecycle) or has_parameters %}
+{% set has_body = publishers or (subscriptions and not lifecycle) or (service_servers and not lifecycle) or (service_clients and not lifecycle) or action_servers or (action_clients and not lifecycle) or has_parameters %}
 // GENERATED FILE — do not edit. Regenerated from NoDL by nodl_generator_cpp.
 #include "{{ header_include }}"
-{% if service_servers | selectattr("callback_group") | list %}
+{% if (service_servers + service_clients) | selectattr("callback_group") | list %}
 {# Use the C++ service QoS overload on Jazzy and later. Humble requires the raw RMW profile. #}
 #include <rclcpp/version.h>
 {% endif %}
@@ -12,15 +12,24 @@ namespace {{ namespace }}
 {% endif %}
 {{ class_name }}::{{ class_name }}(const rclcpp::NodeOptions & options)
 : {{ base_class }}("{{ node_name }}", options)
+{% for group in callback_groups %}
+, {{ group.member }}(this->create_callback_group(rclcpp::CallbackGroupType::{{ group.type }}))
+{% endfor %}
 {% if has_parameters %}
 , param_listener_(this->get_node_parameters_interface(), this->get_logger())
 {% endif %}
 {% if lifecycle %}
 {% for cli in service_clients %}
-, {{ cli.member }}(*this, this->create_client<{{ cli.cpp_type }}>("{{ cli.name }}"))
+, {{ cli.member }}(*this, this->create_client<{{ cli.cpp_type }}>("{{ cli.name }}"{% if cli.callback_group %},
+#if RCLCPP_VERSION_GTE(28, 0, 0)
+    rclcpp::ServicesQoS(),
+#else
+    rmw_qos_profile_services_default,
+#endif
+    {{ cli.callback_group }}{% endif %}))
 {% endfor %}
 {% for cli in action_clients %}
-, {{ cli.member }}(*this, rclcpp_action::create_client<{{ cli.cpp_type }}>(this, "{{ cli.name }}"))
+, {{ cli.member }}(*this, rclcpp_action::create_client<{{ cli.cpp_type }}>(this, "{{ cli.name }}"{% if cli.callback_group %}, {{ cli.callback_group }}{% endif %}))
 {% endfor %}
 {% for sub in subscriptions %}
 , {{ sub.member }}(*this, [this] {
@@ -74,13 +83,6 @@ namespace {{ namespace }}
       this->handle_parameter_update(updated);
     });
 {% endif %}
-{% if callback_groups %}
-
-  // Create callback groups before their endpoints.
-{% for group in callback_groups %}
-  {{ group.member }} = this->create_callback_group(rclcpp::CallbackGroupType::{{ group.type }});
-{% endfor %}
-{% endif %}
 {% if publishers %}
 
   // Create publishers
@@ -125,7 +127,13 @@ namespace {{ namespace }}
 
   // Create service clients
 {% for cli in service_clients %}
-  {{ cli.member }} = this->create_client<{{ cli.cpp_type }}>("{{ cli.name }}");
+  {{ cli.member }} = this->create_client<{{ cli.cpp_type }}>("{{ cli.name }}"{% if cli.callback_group %},
+#if RCLCPP_VERSION_GTE(28, 0, 0)
+    rclcpp::ServicesQoS(),
+#else
+    rmw_qos_profile_services_default,
+#endif
+    {{ cli.callback_group }}{% endif %});
 {% endfor %}
 {% endif %}
 {% if action_servers %}
@@ -143,14 +151,16 @@ namespace {{ namespace }}
     },
     [this](std::shared_ptr<rclcpp_action::ServerGoalHandle<{{ action.cpp_type }}>> goal_handle) {
       this->{{ action.callback_prefix }}_accepted(goal_handle);
-    });
+    }{% if action.callback_group %},
+    rcl_action_server_get_default_options(),
+    {{ action.callback_group }}{% endif %});
 {% endfor %}
 {% endif %}
 {% if action_clients and not lifecycle %}
 
   // Create action clients
 {% for cli in action_clients %}
-  {{ cli.member }} = rclcpp_action::create_client<{{ cli.cpp_type }}>(this, "{{ cli.name }}");
+  {{ cli.member }} = rclcpp_action::create_client<{{ cli.cpp_type }}>(this, "{{ cli.name }}"{% if cli.callback_group %}, {{ cli.callback_group }}{% endif %});
 {% endfor %}
 {% endif %}
 }

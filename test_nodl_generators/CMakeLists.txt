@@ -78,6 +78,16 @@ if(BUILD_TESTING)
   ament_add_gtest(test_cpp_parameter_hook parameters/cpp/test_hook.cpp TIMEOUT 60)
   target_link_libraries(test_cpp_parameter_hook cpp_params_node_base)
 
+  foreach(variant shared separate lifecycle)
+    nodl_generate_cpp(callback_endpoints_${variant}_base STATIC NO_INDEX
+      callback_groups/cpp/endpoints_${variant}.nodl.yaml)
+  endforeach()
+  ament_add_gtest(test_cpp_callback_group_endpoints callback_groups/cpp/test_endpoints.cpp TIMEOUT 60)
+  if(TARGET test_cpp_callback_group_endpoints)
+    target_link_libraries(test_cpp_callback_group_endpoints
+      callback_endpoints_shared_base callback_endpoints_separate_base callback_endpoints_lifecycle_base)
+  endif()
+
   # Runs the generated lifecycle node against its subscriptions and publishers.
   # The behavior comes from the nodl_runtime_cpp base class.
   ament_add_gtest(test_cpp_lifecycle lifecycle/cpp/test_node.cpp TIMEOUT 60)

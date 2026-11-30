@@ -250,3 +250,28 @@ Task 2 of the plan adds the same configuration to `codegen.python`, and differs 
 - A `Managed` create lambda reads the member each time it runs, so every activation reuses the configured group object.
   rclpy holds group members as weak references, so a destroyed subscription or service leaves its group once it is collected.
 - Validation is the shared `validate_callback_groups` of `nodl_generator_common`, run before any output is written in both CLI modes.
+
+## C++ clients and action endpoints
+
+Task 3 of the plan extends `codegen.cpp.callback_groups` with `service_clients`, `action_servers` and `action_clients`, with the same constraints and the same shared validation as the existing lists.
+Only endpoints the root document generates can be assigned.
+
+- **Construction order.**
+  Lifecycle libraries construct their `Gated` clients in the constructor's member initializer list, before the constructor body runs.
+  The groups are therefore members declared before every endpoint, and the initializer list creates them straight after the base class.
+  They are destroyed after all endpoints.
+  The generated output is unchanged for a document without `callback_groups`.
+- **Service clients.**
+  A client with a group is created as `create_client<T>(name, qos, group)`.
+  The QoS argument is `rclcpp::ServicesQoS()` on rclcpp 28 and later and `rmw_qos_profile_services_default` before that, behind the same `RCLCPP_VERSION_GTE(28, 0, 0)` guard as service servers.
+  Clients without a group keep the one-argument call.
+- **Action servers.**
+  A server with a group passes `rcl_action_server_get_default_options()` and then the group to `rclcpp_action::create_server`.
+  Lifecycle libraries create action servers in the constructor today.
+  Action server management is tracked in #261, and a managed action server must keep the configured group and remove itself from it on deactivation, as managed subscriptions do.
+- **Action clients.**
+  A client with a group is created as `rclcpp_action::create_client<T>(node, name, group)`.
+- **Runtime tests.**
+  A `work` handler that waits for a service response or an action result completes when the client has its own group, and times out when the client shares the handler's mutually exclusive group.
+  An action server in its own group finishes a goal while the handler blocks, and waits for the handler when they share a group.
+  A lifecycle library keeps its client groups across deactivation and reactivation.

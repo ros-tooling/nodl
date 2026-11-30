@@ -71,7 +71,7 @@ def _build_template_context(
             for group_name, group in groups.items()
             for name in getattr(group, category) or []
         }
-        for category in ('subscriptions', 'service_servers')
+        for category in {field for group in groups.values() for field in group.__fields__ if 'type' != field}
     }
 
     # -- Collect includes (sorted, deduped) --
@@ -123,7 +123,7 @@ def _build_template_context(
                 'member': f'sub_{to_member_name(e.name)}_',
                 'callback': f'on_{to_member_name(e.name)}',
                 'qos': qos_to_cpp(e.qos),
-                'callback_group': assignments['subscriptions'].get(e.name),
+                'callback_group': assignments.get('subscriptions', {}).get(e.name),
             }
             for e in subscriptions
         ],
@@ -133,7 +133,7 @@ def _build_template_context(
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'srv_{to_member_name(e.name)}_',
                 'callback': f'on_{to_member_name(e.name)}',
-                'callback_group': assignments['service_servers'].get(e.name),
+                'callback_group': assignments.get('service_servers', {}).get(e.name),
             }
             for e in service_servers
         ],
@@ -142,6 +142,7 @@ def _build_template_context(
                 'name': e.name,
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'cli_{to_member_name(e.name)}_',
+                'callback_group': assignments.get('service_clients', {}).get(e.name),
             }
             for e in service_clients
         ],
@@ -151,6 +152,7 @@ def _build_template_context(
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'action_srv_{to_member_name(e.name)}_',
                 'callback_prefix': f'on_{to_member_name(e.name)}',
+                'callback_group': assignments.get('action_servers', {}).get(e.name),
             }
             for e in action_servers
         ],
@@ -159,6 +161,7 @@ def _build_template_context(
                 'name': e.name,
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'action_cli_{to_member_name(e.name)}_',
+                'callback_group': assignments.get('action_clients', {}).get(e.name),
             }
             for e in action_clients
         ],

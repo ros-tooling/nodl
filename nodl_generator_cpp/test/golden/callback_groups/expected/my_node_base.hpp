@@ -14,6 +14,12 @@ public:
 
   virtual ~MyNodeBase() = default;
 
+private:
+
+  // Declared first so the groups exist before any endpoint that uses them and outlive all of them.
+  rclcpp::CallbackGroup::SharedPtr nodl_callback_group_control_;
+  rclcpp::CallbackGroup::SharedPtr nodl_callback_group_processing_;
+
 protected:
 
   // --- Subscription callbacks ---
@@ -23,10 +29,6 @@ protected:
   virtual void on_status(std_srvs::srv::Trigger::Request::SharedPtr request, std_srvs::srv::Trigger::Response::SharedPtr response) = 0;
 
 private:
-
-  // Retain groups until after their endpoints are destroyed.
-  rclcpp::CallbackGroup::SharedPtr nodl_callback_group_control_;
-  rclcpp::CallbackGroup::SharedPtr nodl_callback_group_processing_;
 
   // --- Subscriptions ---
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr sub_work_;

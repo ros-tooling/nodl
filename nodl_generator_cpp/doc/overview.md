@@ -485,7 +485,8 @@ Without a `namespace`, the class is generated in the global namespace.
 
 ### Callback groups
 
-Set `codegen.cpp.callback_groups` in the root node document to assign generated C++ subscriptions and service servers to named groups.
+Set `codegen.cpp.callback_groups` in the root node document to assign generated C++ subscriptions, service servers, service clients, action servers and action clients to named groups.
+A group lists its endpoints under `subscriptions`, `service_servers`, `service_clients`, `action_servers` and `action_clients`.
 This example puts the `work` subscription and `status` service in separate groups:
 
 ```{literalinclude} /../../test_nodl_generators/callback_groups/cpp/separate.nodl.yaml
@@ -496,7 +497,8 @@ Use exact endpoint names as declared in the {repo}`test_nodl_generators/callback
 Register that file alongside the root when using `ament_nodl_register()`.
 Each named group needs at least one endpoint, and each endpoint can belong to one group.
 Unassigned endpoints use the node's default group.
-ROS supports grouping action servers, and NoDL action group configuration is deferred.
+A handler that waits for a service response or an action result needs its client in a different group from the handler's own.
+A client in the handler's mutually exclusive group never receives the response while the handler waits.
 
 See the [ROS callback groups guide](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/nodes/Working-with-nodes/Using-callback-groups.rst) for group types and executor behavior.
 On the tested Lyrical and Rolling versions, repeated invocations of one subscription serialize even in a reentrant group.
