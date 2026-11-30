@@ -136,6 +136,15 @@ if(BUILD_TESTING)
     ENV NODL_GENERATED_DIR=${CMAKE_CURRENT_BINARY_DIR}/nodl_generated
     TIMEOUT 60
   )
+
+  foreach(variant shared separate lifecycle)
+    nodl_generate_py(py_callback_endpoints_${variant}_base
+      callback_groups/py/endpoints_${variant}.nodl.yaml NO_INDEX)
+  endforeach()
+  ament_add_pytest_test(test_callback_group_endpoints callback_groups/py/test_endpoints.py
+    ENV NODL_GENERATED_DIR=${CMAKE_CURRENT_BINARY_DIR}/nodl_generated
+    TIMEOUT 60
+  )
 endif()
 
 ament_package()

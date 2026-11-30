@@ -267,9 +267,20 @@ def _render_python(
     service_servers = _endpoints(
         doc.service_servers, imports, 'srv', 'srv_', 'on_', callback_groups=assignments.get('service_servers')
     )
-    service_clients = _endpoints(doc.service_clients, imports, 'srv', 'cli_')
-    action_servers = _endpoints(doc.action_servers, imports, 'action', 'action_srv_', 'execute_')
-    action_clients = _endpoints(doc.action_clients, imports, 'action', 'action_cli_')
+    service_clients = _endpoints(
+        doc.service_clients, imports, 'srv', 'cli_', callback_groups=assignments.get('service_clients')
+    )
+    action_servers = _endpoints(
+        doc.action_servers,
+        imports,
+        'action',
+        'action_srv_',
+        'execute_',
+        callback_groups=assignments.get('action_servers'),
+    )
+    action_clients = _endpoints(
+        doc.action_clients, imports, 'action', 'action_cli_', callback_groups=assignments.get('action_clients')
+    )
     group_classes = {_GROUP_CLASSES[group.type.value] for group in groups.values()}
     imports.update(f'from rclpy.callback_groups import {group_class}' for group_class in group_classes)
     if subscriptions or service_servers or action_servers:
