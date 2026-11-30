@@ -1,0 +1,21 @@
+---
+nodl_version: 2
+include:
+  - ref: nodl://nodl_common_interfaces/node
+  - ref: local://../cpp/endpoints_interface.nodl.yaml
+codegen:
+  python:
+    role: NODE
+    callback_groups:
+      processing:
+        type: MUTUALLY_EXCLUSIVE
+        subscriptions: [work]
+      requests:
+        type: MUTUALLY_EXCLUSIVE
+        service_clients: [peer]
+      serving:
+        type: MUTUALLY_EXCLUSIVE
+        action_servers: [count]
+      calling:
+        type: MUTUALLY_EXCLUSIVE
+        action_clients: [remote]

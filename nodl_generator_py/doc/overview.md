@@ -284,25 +284,28 @@ The generated endpoints use the default callback group of the node unless `codeg
 
 ## Callback groups
 
-Set `codegen.python.callback_groups` in the root node document to assign generated subscriptions and service servers to named groups.
+Set `codegen.python.callback_groups` in the root node document to assign generated subscriptions, service servers, service clients, action servers and action clients to named groups.
 This example puts the `work` subscription and `status` service in separate groups:
 
 ```{literalinclude} /../../test_nodl_generators/callback_groups/py/separate.nodl.yaml
 :language: yaml
 ```
 
-Each group has a `type` of `MUTUALLY_EXCLUSIVE` or `REENTRANT`, and lists endpoints under `subscriptions` and `service_servers`.
+Each group has a `type` of `MUTUALLY_EXCLUSIVE` or `REENTRANT`, and lists endpoints under `subscriptions`, `service_servers`, `service_clients`, `action_servers` and `action_clients`.
 Group names are lowercase identifiers.
 Use exact endpoint names as declared in the {repo}`test_nodl_generators/callback_groups/cpp/interface.nodl.yaml`, before namespaces and remapping.
 Each named group needs at least one endpoint, and each endpoint can belong to one group.
 Unassigned endpoints use the node's default group.
 The generator rejects an endpoint that the root document and its generated includes do not declare.
 It also rejects an endpoint that an included provider supplies.
+A handler that waits for a service response or an action result needs its client in a different group from the handler's own.
+A client in the handler's mutually exclusive group never receives the response while the handler waits.
 
 A multi-threaded executor runs callbacks of different groups in parallel, and callbacks of one mutually exclusive group one at a time.
 Because of the GIL, groups only help when a handler blocks or releases the GIL.
 See the [ROS callback groups guide](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/nodes/Working-with-nodes/Using-callback-groups.rst) for group types and executor behavior.
 Generated lifecycle nodes reuse the configured groups when they recreate subscriptions and service servers on activation.
+Their clients and action servers are created with the node, so they keep their groups for its lifetime.
 `handle_parameter_update` does not run in a configured group, because it runs in the thread that sets the parameter.
 
 ## Includes and lifecycle nodes

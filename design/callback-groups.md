@@ -275,3 +275,18 @@ Only endpoints the root document generates can be assigned.
   A `work` handler that waits for a service response or an action result completes when the client has its own group, and times out when the client shares the handler's mutually exclusive group.
   An action server in its own group finishes a goal while the handler blocks, and waits for the handler when they share a group.
   A lifecycle library keeps its client groups across deactivation and reactivation.
+
+## Python clients and action endpoints
+
+Task 4 of the plan extends `codegen.python.callback_groups` with `service_clients`, `action_servers` and `action_clients`, matching the C++ schema and the same shared validation.
+
+- The generator passes the group as `callback_group=` to `create_client`, `rclpy.action.ActionServer` and `rclpy.action.ActionClient`, and only for assigned endpoints.
+  Output for a document that assigns only subscriptions and service servers is unchanged.
+- Lifecycle bases construct their `Gated` clients in `__init__`, after the groups, so no reordering is needed.
+  A gated client keeps its group across deactivation and reactivation because the client lives as long as the node.
+- Lifecycle bases create action servers in `__init__` today.
+  Managed action servers are tracked in #261, and they must keep the configured group as managed subscriptions do.
+- The runtime tests mirror the C++ ones.
+  A `work` handler that waits for a service response or an action result completes when the client has its own group, and times out when the client shares the handler's mutually exclusive group.
+  An action server in its own group accepts a goal while the handler blocks, and waits for the handler when they share a group.
+  A lifecycle node keeps its client groups across deactivation and reactivation.

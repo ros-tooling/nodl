@@ -39,7 +39,17 @@ def _write(path, document):
     return path
 
 
-def _source(tmp_path, groups, *, lifecycle=False, include=None, subscriptions=('image',), services=('status',)):
+def _source(
+    tmp_path,
+    groups,
+    *,
+    lifecycle=False,
+    include=None,
+    subscriptions=('image',),
+    services=('status',),
+    clients=(),
+    actions=(),
+):
     """Write a root document, with an optional provider that is a sibling file."""
     provider = {'nodl_version': 2, 'codegen': {'python': dict(_BASE_CLASS)}}
     if lifecycle:
@@ -56,6 +66,9 @@ def _source(tmp_path, groups, *, lifecycle=False, include=None, subscriptions=('
         'codegen': {'python': {'role': 'NODE'}},
         'subscriptions': [{'name': name, 'type': 'std_msgs/msg/Empty', 'qos': _QOS} for name in subscriptions],
         'service_servers': [{'name': name, 'type': 'std_srvs/srv/Trigger'} for name in services],
+        'service_clients': [{'name': name, 'type': 'std_srvs/srv/Trigger'} for name in clients],
+        'action_servers': [{'name': name, 'type': 'example_interfaces/action/Fibonacci'} for name in actions],
+        'action_clients': [{'name': name, 'type': 'example_interfaces/action/Fibonacci'} for name in actions],
     }
     if groups is not None:
         document['codegen']['python']['callback_groups'] = groups
@@ -88,8 +101,12 @@ def test_invalid_group_identifiers(name):
         _group(subscriptions=[]),
         _group(subscriptions=['image', 'image']),
         _group(service_servers=['status', 'status']),
-        _group(service_clients=['client']),
-        _group(action_servers=['action']),
+        _group(service_clients=[]),
+        _group(action_servers=[]),
+        _group(action_clients=[]),
+        _group(service_clients=['client', 'client']),
+        _group(action_servers=['action', 'action']),
+        _group(action_clients=['action', 'action']),
         _group(publishers=['image']),
         _group(subscriptions=[1]),
         _group(subscriptions=['image'], extra=True),
@@ -98,6 +115,12 @@ def test_invalid_group_identifiers(name):
 def test_invalid_group_shapes(group):
     with pytest.raises(ValidationError):
         load(_node(callback_groups={'work': group}))
+
+
+@pytest.mark.parametrize('category', ['service_clients', 'action_servers', 'action_clients'])
+def test_client_and_action_categories(category):
+    config = load(_node(callback_groups={'work': _group(**{category: ['endpoint']})}))
+    assert getattr(config.callback_groups['work'], category) == ['endpoint']
 
 
 @pytest.mark.parametrize('field', ['module', 'class', 'publisher_method', 'lifecycle'])
@@ -121,10 +144,25 @@ def test_groups_only_on_node_role(role):
         ({'work': _group(subscriptions=['absent'])}, "subscriptions endpoint 'absent'"),
         ({'work': _group(service_servers=['absent'])}, "service_servers endpoint 'absent'"),
         ({'first': _group(subscriptions=['image']), 'second': _group(subscriptions=['image'])}, 'already assigned'),
+        ({'work': _group(service_clients=['absent'])}, "service_clients endpoint 'absent'"),
+        ({'work': _group(action_servers=['absent'])}, "action_servers endpoint 'absent'"),
+        ({'work': _group(action_clients=['absent'])}, "action_clients endpoint 'absent'"),
+        (
+            {'first': _group(service_clients=['peer']), 'second': _group(service_clients=['peer'])},
+            "service_clients endpoint 'peer' is already assigned",
+        ),
+        (
+            {'first': _group(action_servers=['move']), 'second': _group(action_servers=['move'])},
+            "action_servers endpoint 'move' is already assigned",
+        ),
+        (
+            {'first': _group(action_clients=['move']), 'second': _group(action_clients=['move'])},
+            "action_clients endpoint 'move' is already assigned",
+        ),
     ],
 )
 def test_assignment_errors(tmp_path, entry, groups, detail):
-    source = _source(tmp_path, groups)
+    source = _source(tmp_path, groups, clients=('peer',), actions=('move',))
     with pytest.raises(CodegenError, match=detail):
         generate_python(source, 'node_base')
     output = tmp_path / 'output'
@@ -238,3 +276,58 @@ def test_output_without_groups_is_unchanged(tmp_path, lifecycle):
     without_codegen = generate_python(_write(tmp_path / 'node.nodl.yaml', document), 'node_base').module
     assert with_node_role == without_codegen
     assert 'callback_group' not in with_node_role
+
+
+_ALL_GROUPS = {
+    'processing': _group(subscriptions=['image']),
+    'control': _group(service_servers=['status']),
+    'requests': _group(service_clients=['peer']),
+    'serving': _group(action_servers=['move']),
+    'calling': _group(action_clients=['move']),
+}
+
+
+@pytest.mark.parametrize('lifecycle', [False, True])
+def test_all_categories_pass_their_groups(tmp_path, lifecycle):
+    source = _source(tmp_path, _ALL_GROUPS, lifecycle=lifecycle, clients=('peer',), actions=('move',))
+    module = generate_python(source, 'node_base').module
+    tree = ast.parse(module)
+    groups = {}
+    for call in (node for node in ast.walk(tree) if isinstance(node, ast.Call)):
+        keywords = {keyword.arg: ast.unparse(keyword.value) for keyword in call.keywords}
+        if 'callback_group' in keywords:
+            groups[ast.unparse(call.func)] = keywords['callback_group']
+    assert groups == {
+        'self.create_subscription': 'self._nodl_callback_group_processing',
+        'self.create_service': 'self._nodl_callback_group_control',
+        'self.create_client': 'self._nodl_callback_group_requests',
+        'rclpy.action.ActionServer': 'self._nodl_callback_group_serving',
+        'rclpy.action.ActionClient': 'self._nodl_callback_group_calling',
+    }
+    assert module.count('callback_group=') == 5
+    # Lifecycle clients are constructed in __init__, so every group exists before the first endpoint.
+    assert module.rindex('CallbackGroup()') < module.index('self.create_')
+
+
+@pytest.mark.parametrize('lifecycle', [False, True])
+def test_unassigned_clients_and_actions_use_the_default_group(tmp_path, lifecycle):
+    groups = {'serial': _group(subscriptions=['image'])}
+    source = _source(tmp_path, groups, lifecycle=lifecycle, clients=('peer',), actions=('move',))
+    assert generate_python(source, 'node_base').module.count('callback_group=') == 1
+
+
+@pytest.mark.parametrize('role', ['BASE_CLASS', 'NO_GENERATE'])
+@pytest.mark.parametrize('category', ['service_clients', 'action_servers', 'action_clients'])
+def test_provider_owned_client_and_action_endpoints_are_rejected(tmp_path, role, category):
+    owned = {
+        'name': 'owned',
+        'type': 'std_srvs/srv/Trigger' if 'service_clients' == category else 'example_interfaces/action/Fibonacci',
+    }
+    fields = {'nodl_version': 2, 'codegen': {'python': {'role': role}}, category: [owned]}
+    if 'BASE_CLASS' == role:
+        fields['codegen']['python'] = dict(_BASE_CLASS)
+    source = _source(tmp_path, {'work': _group(**{category: ['owned']})}, include=fields)
+    if 'BASE_CLASS' == role:
+        (tmp_path / 'provider.nodl.yaml').write_text(yaml.safe_dump({'nodl_version': 2}))
+    with pytest.raises(CodegenError, match=f"{category} endpoint 'owned' is not generated"):
+        generate_python(source, 'node_base')
