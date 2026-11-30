@@ -4,14 +4,9 @@ from typing import Optional
 
 import pytest
 
-try:
-    from pydantic.v1 import BaseModel
-except ImportError:
-    from pydantic import BaseModel
-
 from nodl_generator_common.callback_groups import validate_callback_groups
 from nodl_generator_common.plan import CodegenError
-from nodl_schema.models import NodlDocument
+from nodl_schema.models import BaseModel, NodlDocument
 
 
 class Group(BaseModel):
