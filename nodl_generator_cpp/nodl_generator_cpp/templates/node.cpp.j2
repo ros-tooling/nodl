@@ -59,8 +59,19 @@ namespace {{ namespace }}
   param_listener_.setUserCallback(
     [this](const {{ target_name }}::Params & updated) {
       auto next = std::make_shared<const {{ target_name }}::Params>(updated);
-      const std::lock_guard<std::mutex> lock(params_mutex_);
-      params_.swap(next);
+      {
+        const std::lock_guard<std::mutex> lock(params_mutex_);
+        params_.swap(next);
+      }
+{% if lifecycle %}
+      const auto state = this->get_current_state().id();
+      if (lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE != state &&
+        lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE != state)
+      {
+        return;
+      }
+{% endif %}
+      this->handle_parameter_update(updated);
     });
 {% endif %}
 {% if callback_groups %}

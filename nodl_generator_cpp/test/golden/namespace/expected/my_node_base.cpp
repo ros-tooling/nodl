@@ -11,8 +11,11 @@ MyNodeBase::MyNodeBase(const rclcpp::NodeOptions & options)
   param_listener_.setUserCallback(
     [this](const my_node_base::Params & updated) {
       auto next = std::make_shared<const my_node_base::Params>(updated);
-      const std::lock_guard<std::mutex> lock(params_mutex_);
-      params_.swap(next);
+      {
+        const std::lock_guard<std::mutex> lock(params_mutex_);
+        params_.swap(next);
+      }
+      this->handle_parameter_update(updated);
     });
 
   // Create publishers
