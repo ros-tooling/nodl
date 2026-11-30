@@ -323,6 +323,7 @@ The generated class uses visibility to separate concerns:
 | **Private** | Action server handles | `action_srv_<name>_` | Wiring only. |
 
 Entity names are sanitised for use as C++ identifiers: leading `~/` or `/` is stripped, remaining `/` becomes `_`.
+The generated endpoints use the default callback group of the node, and a NoDL document has no field for another group.
 
 ## Base class and includes
 
@@ -445,8 +446,10 @@ Service clients are created first, then action clients, then subscriptions, then
 The base class named by `class` must be or derive from `nodl_runtime_cpp::LifecycleNode`, as the node in `nodl://nodl_common_interfaces/lifecycle_node` is.
 Otherwise the generated code does not compile.
 See the `nodl_runtime_cpp` overview for when these endpoints are created and destroyed relative to the lifecycle hooks.
+To move a handwritten lifecycle node to a generated one, see [Migrating a handwritten lifecycle node](https://nodl.readthedocs.io/en/latest/migrating-lifecycle-nodes.html).
 
 Publishers and action servers are created in the constructor as for any other node.
+An action server does not follow the activation of the node yet, and serves goals in every state, as tracked in [nodl issue 261](https://github.com/ros-tooling/nodl/issues/261).
 
 A `transient_local` subscription of a lifecycle node receives its latched messages after the node activates, and not while it is unconfigured or inactive.
 While the node is unconfigured or inactive its subscriptions and service servers are absent from the graph, so conformance of such a node needs it configured and activated first.

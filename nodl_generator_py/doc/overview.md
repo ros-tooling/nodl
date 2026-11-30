@@ -280,6 +280,7 @@ and replacing other non-alphanumeric groups with `_`.
 | Parameters | `param_listener_` and `params_` | Read typed parameter values. |
 
 The constructor accepts keyword arguments and forwards them to the selected `rclpy` base class.
+The generated endpoints use the default callback group of the node, and a NoDL document has no field for another group.
 
 ## Includes and lifecycle nodes
 
@@ -363,6 +364,7 @@ The `nodl_runtime_py` overview describes when the endpoints are created and dest
 
 Subscriptions and service servers are the only endpoints created on activation.
 Publishers and action servers are created in the constructor as for any other node.
+An action server does not follow the activation of the node yet, and serves goals in every state, as tracked in [nodl issue 266](https://github.com/ros-tooling/nodl/issues/266).
 
 A `transient_local` subscription of a lifecycle node receives its latched messages after the node activates, and not while it is unconfigured or inactive.
 A service server of a lifecycle node is not discoverable, and serves no request, while the node is unconfigured or inactive.
@@ -387,6 +389,7 @@ def handle_activate(self, state):
 ```
 
 The `nodl_runtime_py` overview describes the hooks and the order of the transitions.
+To move a handwritten lifecycle node to a generated one, see [Migrating a handwritten lifecycle node](https://nodl.readthedocs.io/en/latest/migrating-lifecycle-nodes.html).
 A package that generates a lifecycle node declares `nodl_runtime_py` as an `exec_depend`, as for any generated Python node.
 
 ## Parameters
