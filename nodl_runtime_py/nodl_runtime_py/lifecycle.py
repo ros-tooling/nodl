@@ -50,6 +50,8 @@ class LifecycleNode(RclpyLifecycleNode):
     _nodl_deactivate_pending = False
     # True from the start of the creation of the slots until they are destroyed.
     _nodl_slots_locked = False
+    # True from a successful ``handle_configure`` until a successful ``handle_cleanup``, shutdown or error.
+    _nodl_configured = False
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         # The registry exists before the rclpy constructor runs, so a cooperative mixin that registers a slot after its own super().__init__() call finds it.
@@ -70,8 +72,11 @@ class LifecycleNode(RclpyLifecycleNode):
 
     @final
     def on_configure(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Move from unconfigured to inactive. Calls ``handle_configure``."""
-        return self.handle_configure(state)
+        """Move from unconfigured to inactive. Calls ``handle_configure``, and ``is_configured`` is true after it returns SUCCESS."""
+        result = self.handle_configure(state)
+        if TransitionCallbackReturn.SUCCESS == result:
+            self._nodl_configured = True
+        return result
 
     @final
     def on_activate(self, state: LifecycleState) -> TransitionCallbackReturn:
@@ -112,8 +117,11 @@ class LifecycleNode(RclpyLifecycleNode):
 
     @final
     def on_cleanup(self, state: LifecycleState) -> TransitionCallbackReturn:
-        """Move from inactive to unconfigured. Calls ``handle_cleanup``."""
-        return self.handle_cleanup(state)
+        """Move from inactive to unconfigured. Calls ``handle_cleanup``, and ``is_configured`` is false after it returns SUCCESS."""
+        result = self.handle_cleanup(state)
+        if TransitionCallbackReturn.SUCCESS == result:
+            self._nodl_configured = False
+        return result
 
     @final
     def on_shutdown(self, state: LifecycleState) -> TransitionCallbackReturn:
@@ -123,6 +131,7 @@ class LifecycleNode(RclpyLifecycleNode):
         A shutdown cannot be vetoed, so the result of ``handle_deactivate`` is ignored and an exception from it is logged.
         """
         self._end_active_state(state)
+        self._nodl_configured = False
         return self.handle_shutdown(state)
 
     @final
@@ -134,7 +143,17 @@ class LifecycleNode(RclpyLifecycleNode):
         The result of ``handle_deactivate`` is ignored and an exception from it is logged.
         """
         self._end_active_state(state)
+        self._nodl_configured = False
         return self.handle_error(state)
+
+    def is_configured(self) -> bool:
+        """Return whether the node is configured, which is true in the inactive and active states.
+
+        It is false in the unconfigured and finalized states.
+        It becomes true when ``handle_configure`` returns SUCCESS, and false when ``handle_cleanup`` returns SUCCESS and on shutdown and error.
+        ``handle_deactivate`` and the shutdown and error paths that end the active state still see it as true.
+        """
+        return self._nodl_configured
 
     def add_activation_slot(self, create: Callable[[], None], destroy: Callable[[], None]) -> int:
         """Register a pair of functions that create and destroy an endpoint with the node's activation.

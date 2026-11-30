@@ -15,6 +15,7 @@ class {{ class_name }}({{ base_class }}{% if subscriptions or service_servers or
     {% if params_module %}
         self.param_listener_ = {{ params_module }}.{{ node_name }}.ParamListener(self)
         self.params_ = self.param_listener_.get_params()
+        self.param_listener_.set_user_callback(self._on_params_updated)
     {% endif %}
     {% for pub in publishers %}
         self.{{ pub.member_name }} = self.{{ publisher_method }}(
@@ -119,6 +120,30 @@ class {{ class_name }}({{ base_class }}{% if subscriptions or service_servers or
         )
     {% endif %}
     {% endfor %}
+    {% if params_module %}
+
+    def _on_params_updated(self, params) -> None:
+        self.params_ = params
+    {% if lifecycle %}
+        if self.is_configured():
+            self.handle_parameter_update(params)
+    {% else %}
+        self.handle_parameter_update(params)
+    {% endif %}
+
+    def handle_parameter_update(self, params) -> None:
+        """Called after a parameter of this node was set, with the new values.
+
+        ``self.params_`` already holds ``params`` when this runs, and the initial values do not call it.
+        It runs inside the set of the parameter, so it must not set parameters and cannot reject the change.
+        Validate in the parameter validators instead.
+        It runs for a set of any parameter of the node, including one that is not declared in NoDL.
+        An exception propagates to the caller of the set.
+    {% if lifecycle %}
+        A lifecycle node calls it only while configured, so while inactive or active.
+    {% endif %}
+        """
+    {% endif %}
     {% for sub in subscriptions %}
 
     @abc.abstractmethod

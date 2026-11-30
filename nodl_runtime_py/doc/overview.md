@@ -36,6 +36,11 @@ The generated Python base of a document that includes `nodl://nodl_common_interf
 An authored implementation of the generated node defines the same hooks.
 To move a handwritten lifecycle node to this class, see [Migrating a handwritten lifecycle node](https://nodl.readthedocs.io/en/latest/migrating-lifecycle-nodes.html).
 
+`is_configured()` returns true while the node is inactive or active, and false while it is unconfigured or finalized.
+It becomes true when `handle_configure` returns SUCCESS and false when `handle_cleanup` returns SUCCESS.
+Shutdown and error clear it before `handle_shutdown` and `handle_error` run.
+A hook that is shared by several states, such as a parameter update handler, uses it to tell whether the node is configured.
+
 ### Endpoints created on activation
 
 While the node is not active it serves no incoming traffic.

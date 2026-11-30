@@ -250,3 +250,70 @@ def test_a_mixin_before_the_base_cannot_define_a_transition_callback():
     mixin = type('Mixin', (), {'on_activate': lambda self, state: SUCCESS})
     with pytest.raises(TypeError, match=r'on_activate.*Define handle_activate instead'):
         type('Sealed', (mixin, LifecycleNode), {})
+
+
+def test_is_configured_follows_the_primary_states(node):
+    assert not node.is_configured()
+    assert SUCCESS == node.trigger_configure()
+    assert node.is_configured()
+    assert SUCCESS == node.trigger_activate()
+    assert node.is_configured()
+    assert SUCCESS == node.trigger_deactivate()
+    assert node.is_configured()
+    assert SUCCESS == node.trigger_cleanup()
+    assert not node.is_configured()
+
+
+@pytest.mark.parametrize('steps', [0, 1, 2], ids=['unconfigured', 'inactive', 'active'])
+def test_is_configured_is_false_after_shutdown(node, steps):
+    for trigger in (node.trigger_configure, node.trigger_activate)[:steps]:
+        assert SUCCESS == trigger()
+    assert SUCCESS == node.trigger_shutdown()
+    assert not node.is_configured()
+
+
+def test_is_configured_is_true_in_handle_deactivate_on_shutdown_and_false_in_handle_shutdown(node):
+    seen = []
+    node.handle_deactivate = lambda state: seen.append(('deactivate', node.is_configured())) or SUCCESS
+    node.handle_shutdown = lambda state: seen.append(('shutdown', node.is_configured())) or SUCCESS
+    activate(node)
+    assert SUCCESS == node.trigger_shutdown()
+    assert [('deactivate', True), ('shutdown', False)] == seen
+
+
+def test_is_configured_is_false_after_an_error_from_active(node):
+    activate(node)
+    node.results['deactivate'] = RuntimeError('hook failure')
+    assert ERROR == node.trigger_deactivate()
+    assert not node.is_configured()
+
+
+def test_is_configured_is_false_after_an_error_from_inactive(node):
+    assert SUCCESS == node.trigger_configure()
+    node.results['cleanup'] = RuntimeError('hook failure')
+    assert ERROR == node.trigger_cleanup()
+    assert not node.is_configured()
+
+
+def test_is_configured_is_false_after_a_finalizing_error(node):
+    activate(node)
+    node.results['deactivate'] = ERROR
+    node.results['error'] = FAILURE
+    node.trigger_deactivate()
+    assert 'finalized' == state_label(node)
+    assert not node.is_configured()
+
+
+@pytest.mark.parametrize('result', [FAILURE, ERROR], ids=['failure', 'error'])
+def test_is_configured_is_unchanged_when_handle_configure_does_not_succeed(node, result):
+    node.results['configure'] = result
+    node.trigger_configure()
+    assert not node.is_configured()
+
+
+def test_is_configured_is_unchanged_when_handle_cleanup_fails(node):
+    assert SUCCESS == node.trigger_configure()
+    node.results['cleanup'] = FAILURE
+    assert FAILURE == node.trigger_cleanup()
+    assert 'inactive' == state_label(node)
+    assert node.is_configured()

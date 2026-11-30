@@ -405,6 +405,35 @@ self.param_listener_ = echo_node_base_parameters.echo_node.ParamListener(self)
 self.params_ = self.param_listener_.get_params()
 ```
 
+### Parameter updates
+
+`self.params_` stays current as parameters are set at runtime.
+Each set replaces `self.params_` with a new object and never changes the old one in place.
+A reader that binds `p = self.params_` once therefore sees a consistent snapshot for as long as it uses `p`.
+Read `self.params_` again to see later values.
+
+To react to a change, override `handle_parameter_update(self, params)` in the authored node.
+Its default does nothing.
+
+```python
+def handle_parameter_update(self, params) -> None:
+    self.get_logger().info(f'greeting is now {params.greeting}')
+```
+
+The hook follows these rules:
+
+- It receives the new values, and `self.params_` already holds them.
+- It does not run for the initial values.
+- It runs for a set of any parameter of the node, including one that NoDL does not declare.
+- It cannot reject a change, so put validation in the NoDL parameter validators.
+- It runs inside the set of the parameter, so it must not set parameters.
+- An exception from it propagates to the caller of the set.
+- A lifecycle node calls it only while configured (`is_configured()` is true), so while inactive or active.
+  `self.params_` is current in every state.
+
+The parameter library copies the new values before a later on-set callback can reject the change.
+When another callback on the node rejects a set that the parameter library accepted, `self.params_` and the hook have the new values while the node keeps the old ones.
+
 ## CLI reference
 
 The CMake function and the `ament_python` build call the generator internally.

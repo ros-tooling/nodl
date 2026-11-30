@@ -18,6 +18,7 @@ from nodl_generator_py.generator import (
     _snake_to_pascal,
     _target_to_node_name,
 )
+from nodl_generator_py.models import CodegenPython, Role
 from nodl_schema import load_nodl, parse_nodl
 from nodl_schema.models import (
     Durability,
@@ -142,6 +143,9 @@ def test_render_python():
         'class InterfacesNodeBase(Node, metaclass=abc.ABCMeta):',
         "super().__init__('interfaces_node', **kwargs)",
         'self.param_listener_ = interfaces_node_base_parameters.interfaces_node.ParamListener(self)',
+        'self.param_listener_.set_user_callback(self._on_params_updated)',
+        'def _on_params_updated(self, params) -> None:',
+        'def handle_parameter_update(self, params) -> None:',
         'self.pub_echo_out = self.create_publisher(',
         'def on_echo_in(self, msg: std_msgs.msg.String) -> None:',
         'self.srv_add = self.create_service(',
@@ -157,6 +161,7 @@ def test_render_python():
     ):
         assert expected in generated
 
+    assert 'is_configured' not in generated
     parameters_yaml = generate_parameter_yaml(doc, 'interfaces_node_base')
     assert parameters_yaml.startswith('interfaces_node:')
     assert 'greeting:' in parameters_yaml
@@ -248,3 +253,35 @@ def test_cli_writes_transitive_cmake_dependencies(tmp_path):
     deps = (tmp_path / 'example_base_deps.cmake').read_text(encoding='utf-8')
     assert str(root.resolve()) in deps
     assert str(included.resolve()) in deps
+
+
+def test_render_python_calls_the_parameter_hook_only_while_a_lifecycle_node_is_configured():
+    doc = load_nodl(_FIXTURES / 'interfaces_node.nodl.yaml', resolve=False)
+    lifecycle_base = CodegenPython.parse_obj({
+        'role': Role.BASE_CLASS,
+        'module': 'nodl_runtime_py.lifecycle',
+        'class': 'LifecycleNode',
+        'publisher_method': 'create_lifecycle_publisher',
+        'lifecycle': True,
+    })
+
+    generated = _render_python(doc, 'interfaces_node_base', lifecycle_base)
+
+    assert (
+        '    def _on_params_updated(self, params) -> None:\n'
+        '        self.params_ = params\n'
+        '        if self.is_configured():\n'
+        '            self.handle_parameter_update(params)\n'
+    ) in generated
+    assert (
+        '    def _on_params_updated(self, params) -> None:\n'
+        '        self.params_ = params\n'
+        '        self.handle_parameter_update(params)\n'
+    ) in _render_python(doc, 'interfaces_node_base')
+
+
+def test_render_python_without_parameters_has_no_parameter_hook():
+    generated = _render_python(NodlDocument(), 'plain_node_base')
+
+    assert 'handle_parameter_update' not in generated
+    assert 'param_listener_' not in generated

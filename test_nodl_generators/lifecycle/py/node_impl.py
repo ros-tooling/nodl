@@ -15,6 +15,7 @@ class GeneratedLifecycleNode(LifecycleNodeBase):
         self.latched_received = []
         self.ping_in_activate = False
         self.ping_responses = 0
+        self.parameter_updates = []
 
     def handle_activate(self, state):
         self.activations += 1
@@ -25,6 +26,9 @@ class GeneratedLifecycleNode(LifecycleNodeBase):
             if client.wait_for_service(timeout_sec=2.0):
                 client.call_async(Trigger.Request()).add_done_callback(self._on_ping_response)
         return TransitionCallbackReturn.SUCCESS
+
+    def handle_parameter_update(self, params):
+        self.parameter_updates.append(params.gain)
 
     def on_cmd(self, msg):
         self.cmd_received.append(msg.data)
