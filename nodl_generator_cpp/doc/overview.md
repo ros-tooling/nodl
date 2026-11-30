@@ -622,8 +622,11 @@ The hook has the following rules:
 - An exception propagates out of the call that set the parameter, for example `set_parameter` throws it.
   The new snapshot is already in place by then.
 - A lifecycle node calls it only while the node is inactive or active.
-  The state is read when the update arrives, so an update that arrives during a transition does not call it.
+  The state is read when the update arrives, so it is never called during a transition.
   `params()` is current in every state, so read it in `on_configure` and `on_activate` for values set earlier.
+  A parameter set from another thread during a transition updates `params()` without calling the hook, and the transition handler may already have read the old value.
+  A handler that must not miss such a set should not rely on a single read of `params()`.
+  Sets through the parameter services are serialized with transitions in the default callback group, so they are not affected.
 
 Migration: `BREAKING CHANGE:` the protected `params_` member is replaced by `params()`, which returns `std::shared_ptr<const Params>`.
 Replace `params_.x` with `params()->x`.
