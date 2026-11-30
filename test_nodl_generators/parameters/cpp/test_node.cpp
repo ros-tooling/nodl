@@ -47,6 +47,34 @@ private:
   rclcpp::TimerBase::SharedPtr reader_;
 };
 
+/// Spins the executor on a thread, and cancels and joins it when it goes out of scope, also after a failed assertion.
+class ScopedSpinner
+{
+public:
+  explicit ScopedSpinner(rclcpp::Executor & executor)
+  : executor_(executor)
+  , thread_([&executor] { executor.spin(); })
+  {}
+
+  ~ScopedSpinner()
+  {
+    stop();
+  }
+
+  /// Cancels the executor and joins the thread.
+  void stop()
+  {
+    executor_.cancel();
+    if (thread_.joinable()) {
+      thread_.join();
+    }
+  }
+
+private:
+  rclcpp::Executor & executor_;
+  std::thread thread_;
+};
+
 class GeneratedParameters : public ::testing::Test
 {
 protected:
@@ -94,7 +122,7 @@ TEST_F(GeneratedParameters, ReaderInAnotherCallbackGroupNeverSeesAMixedPair)
 {
   rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 4);
   executor.add_node(node_);
-  std::thread spinner([&executor] { executor.spin(); });
+  ScopedSpinner spinner(executor);
 
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   const auto before_sets = [&] {
@@ -112,8 +140,7 @@ TEST_F(GeneratedParameters, ReaderInAnotherCallbackGroupNeverSeesAMixedPair)
     ASSERT_TRUE(node_->set_parameters_atomically({rclcpp::Parameter("pair_a", sets), rclcpp::Parameter("pair_b", sets)})
                   .successful);
   }
-  executor.cancel();
-  spinner.join();
+  spinner.stop();
 
   EXPECT_GE(node_->reads, before_sets + 20);
   EXPECT_EQ(0, node_->mixed_reads);
