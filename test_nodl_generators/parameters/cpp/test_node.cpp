@@ -96,21 +96,29 @@ TEST_F(GeneratedParameters, ReaderInAnotherCallbackGroupNeverSeesAMixedPair)
   executor.add_node(node_);
   std::thread spinner([&executor] { executor.spin(); });
 
-  for (int i = 1; i <= 300; ++i) {
-    ASSERT_TRUE(
-      node_->set_parameters_atomically({rclcpp::Parameter("pair_a", i), rclcpp::Parameter("pair_b", i)}).successful);
-  }
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (0 == node_->reads && std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::sleep_for(1ms);
+  const auto before_sets = [&] {
+    while (0 == node_->reads && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(1ms);
+    }
+    return node_->reads.load();
+  }();
+  ASSERT_GT(before_sets, 0);
+
+  // Keep setting until the reader has fired again while the sets were running.
+  int sets = 0;
+  while ((sets < 300 || node_->reads < before_sets + 20) && std::chrono::steady_clock::now() < deadline) {
+    ++sets;
+    ASSERT_TRUE(node_->set_parameters_atomically({rclcpp::Parameter("pair_a", sets), rclcpp::Parameter("pair_b", sets)})
+                  .successful);
   }
   executor.cancel();
   spinner.join();
 
-  EXPECT_GT(node_->reads, 0);
+  EXPECT_GE(node_->reads, before_sets + 20);
   EXPECT_EQ(0, node_->mixed_reads);
-  EXPECT_EQ(300, node_->snapshot()->pair_a);
-  EXPECT_EQ(300, node_->snapshot()->pair_b);
+  EXPECT_EQ(sets, node_->snapshot()->pair_a);
+  EXPECT_EQ(sets, node_->snapshot()->pair_b);
 }
 
 }  // namespace
