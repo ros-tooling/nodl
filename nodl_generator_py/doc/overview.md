@@ -280,7 +280,30 @@ and replacing other non-alphanumeric groups with `_`.
 | Parameters | `param_listener_` and `params_` | Read typed parameter values. |
 
 The constructor accepts keyword arguments and forwards them to the selected `rclpy` base class.
-The generated endpoints use the default callback group of the node, and a NoDL document has no field for another group.
+The generated endpoints use the default callback group of the node unless `codegen.python.callback_groups` assigns them to another group.
+
+## Callback groups
+
+Set `codegen.python.callback_groups` in the root node document to assign generated subscriptions and service servers to named groups.
+This example puts the `work` subscription and `status` service in separate groups:
+
+```{literalinclude} /../../test_nodl_generators/callback_groups/py/separate.nodl.yaml
+:language: yaml
+```
+
+Each group has a `type` of `MUTUALLY_EXCLUSIVE` or `REENTRANT`, and lists endpoints under `subscriptions` and `service_servers`.
+Group names are lowercase identifiers.
+Use exact endpoint names as declared in the {repo}`test_nodl_generators/callback_groups/cpp/interface.nodl.yaml`, before namespaces and remapping.
+Each named group needs at least one endpoint, and each endpoint can belong to one group.
+Unassigned endpoints use the node's default group.
+The generator rejects an endpoint that the root document and its generated includes do not declare.
+It also rejects an endpoint that an included provider supplies.
+
+A multi-threaded executor runs callbacks of different groups in parallel, and callbacks of one mutually exclusive group one at a time.
+Because of the GIL, groups only help when a handler blocks or releases the GIL.
+See the [ROS callback groups guide](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/nodes/Working-with-nodes/Using-callback-groups.rst) for group types and executor behavior.
+Generated lifecycle nodes reuse the configured groups when they recreate subscriptions and service servers on activation.
+`handle_parameter_update` does not run in a configured group, because it runs in the thread that sets the parameter.
 
 ## Includes and lifecycle nodes
 
@@ -301,8 +324,10 @@ Entities supplied by either kind of provider and all of its transitive includes 
 A `BASE_CLASS` included by a `NO_GENERATE` provider is hidden from the generator.
 At most one Python base provider may be visible.
 Documents without a visible Python base provider keep the implicit `rclpy.node.Node` base.
-The generator rejects `BASE_CLASS` and `NO_GENERATE` on the root document; these roles describe included providers.
-Move provider metadata to an included document and omit `codegen.python` on the root.
+The root document may carry only `codegen.python.role: NODE`, which takes the optional `callback_groups` field.
+The generator rejects `BASE_CLASS` and `NO_GENERATE` on the root document because these roles describe included providers.
+It rejects `NODE` on an included document.
+Move provider metadata to an included document or omit `codegen.python` on the root.
 
 Use the standard lifecycle provider like this:
 
@@ -461,6 +486,7 @@ python -m nodl_generator_py \
 
 This version supports parameters, publishers, subscriptions, services, actions,
 their available QoS settings, include composition, and one included Python base provider.
+Callback groups apply to subscriptions and service servers.
 Lifecycle management applies only to publishers, subscriptions, service servers, service clients and action clients created for a lifecycle base.
 
 ## Relationship to other packages
