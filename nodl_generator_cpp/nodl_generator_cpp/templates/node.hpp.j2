@@ -25,6 +25,15 @@ public:
   explicit {{ class_name }}(const rclcpp::NodeOptions & options = rclcpp::NodeOptions{});
 
   virtual ~{{ class_name }}() = default;
+{% if callback_groups %}
+
+private:
+
+  // Declared first so the groups exist before any endpoint that uses them and outlive all of them.
+{% for group in callback_groups %}
+  rclcpp::CallbackGroup::SharedPtr {{ group.member }};
+{% endfor %}
+{% endif %}
 {% if has_protected %}
 
 protected:
@@ -127,13 +136,6 @@ private:
   // --- Parameter snapshot ---
   mutable std::mutex params_mutex_;
   std::shared_ptr<const {{ target_name }}::Params> params_;
-{% endif %}
-{% if callback_groups %}
-
-  // Retain groups until after their endpoints are destroyed.
-{% for group in callback_groups %}
-  rclcpp::CallbackGroup::SharedPtr {{ group.member }};
-{% endfor %}
 {% endif %}
 {% if subscriptions %}
 

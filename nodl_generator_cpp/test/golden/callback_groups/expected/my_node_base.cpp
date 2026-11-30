@@ -4,11 +4,9 @@
 
 MyNodeBase::MyNodeBase(const rclcpp::NodeOptions & options)
 : rclcpp::Node("my_node", options)
+, nodl_callback_group_control_(this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive))
+, nodl_callback_group_processing_(this->create_callback_group(rclcpp::CallbackGroupType::Reentrant))
 {
-
-  // Create callback groups before their endpoints.
-  nodl_callback_group_control_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-  nodl_callback_group_processing_ = this->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
 
   // Create subscriptions
   rclcpp::SubscriptionOptions sub_work_options;

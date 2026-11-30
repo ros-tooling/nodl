@@ -1,11 +1,13 @@
 # SPDX-FileCopyrightText: 2026 Open Source Robotics Foundation, Inc.
 # SPDX-License-Identifier: Apache-2.0
+from collections.abc import Mapping
+
 import jinja2
 
+from nodl_generator_common.callback_groups import CallbackGroups, group_assignments
 from nodl_generator_common.generated_file import GeneratedFile
 from nodl_generator_common.naming import to_member_name
 from nodl_generator_cpp.include_prefix import prefixed
-from nodl_generator_cpp.models import CallbackGroup
 from nodl_generator_cpp.ros_to_cpp import (
     qos_to_cpp,
     ros_type_to_cpp,
@@ -56,7 +58,8 @@ def _build_template_context(
     namespace: str | None = None,
     publisher_class: str,
     lifecycle: bool = False,
-    callback_groups: dict[str, CallbackGroup] | None = None,
+    callback_groups: CallbackGroups | None = None,
+    callback_group_types: Mapping[str, str] | None = None,
 ) -> dict:
     """Build the flat context dict consumed by the Jinja2 templates.
 
@@ -64,14 +67,10 @@ def _build_template_context(
     templates contain no conversion logic.
     """
     has_actions = bool(action_servers or action_clients)
-    groups = callback_groups or {}
+    group_types = callback_group_types or {}
     assignments = {
-        category: {
-            name: f'nodl_callback_group_{group_name}_'
-            for group_name, group in groups.items()
-            for name in getattr(group, category) or []
-        }
-        for category in ('subscriptions', 'service_servers')
+        category: {endpoint: f'nodl_callback_group_{name}_' for endpoint, name in endpoints.items()}
+        for category, endpoints in group_assignments(callback_groups or {}).items()
     }
 
     # -- Collect includes (sorted, deduped) --
@@ -101,9 +100,9 @@ def _build_template_context(
         'callback_groups': [
             {
                 'member': f'nodl_callback_group_{name}_',
-                'type': 'MutuallyExclusive' if group.type.value == 'MUTUALLY_EXCLUSIVE' else 'Reentrant',
+                'type': 'MutuallyExclusive' if 'MUTUALLY_EXCLUSIVE' == group_type else 'Reentrant',
             }
-            for name, group in sorted(groups.items())
+            for name, group_type in sorted(group_types.items())
         ],
         'base_class': base_class,
         'includes': sorted(headers),
@@ -123,7 +122,7 @@ def _build_template_context(
                 'member': f'sub_{to_member_name(e.name)}_',
                 'callback': f'on_{to_member_name(e.name)}',
                 'qos': qos_to_cpp(e.qos),
-                'callback_group': assignments['subscriptions'].get(e.name),
+                'callback_group': assignments.get('subscriptions', {}).get(e.name),
             }
             for e in subscriptions
         ],
@@ -133,7 +132,7 @@ def _build_template_context(
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'srv_{to_member_name(e.name)}_',
                 'callback': f'on_{to_member_name(e.name)}',
-                'callback_group': assignments['service_servers'].get(e.name),
+                'callback_group': assignments.get('service_servers', {}).get(e.name),
             }
             for e in service_servers
         ],
@@ -142,6 +141,7 @@ def _build_template_context(
                 'name': e.name,
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'cli_{to_member_name(e.name)}_',
+                'callback_group': assignments.get('service_clients', {}).get(e.name),
             }
             for e in service_clients
         ],
@@ -151,6 +151,7 @@ def _build_template_context(
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'action_srv_{to_member_name(e.name)}_',
                 'callback_prefix': f'on_{to_member_name(e.name)}',
+                'callback_group': assignments.get('action_servers', {}).get(e.name),
             }
             for e in action_servers
         ],
@@ -159,6 +160,7 @@ def _build_template_context(
                 'name': e.name,
                 'cpp_type': ros_type_to_cpp(e.type),
                 'member': f'action_cli_{to_member_name(e.name)}_',
+                'callback_group': assignments.get('action_clients', {}).get(e.name),
             }
             for e in action_clients
         ],
@@ -192,7 +194,8 @@ def render_templates(
     namespace: str | None = None,
     publisher_class: str,
     lifecycle: bool = False,
-    callback_groups: dict[str, CallbackGroup] | None = None,
+    callback_groups: CallbackGroups | None = None,
+    callback_group_types: Mapping[str, str] | None = None,
 ) -> list[GeneratedFile]:
     """Render C++ header and source files from pre-filtered entities.
 
@@ -207,6 +210,8 @@ def render_templates(
     that the constructor initializes, so it is created at activation,
     and every service client and action client is a ``nodl_runtime_cpp::Gated`` member
     that the constructor initializes, so it is handed out only while the node is active.
+    *callback_groups* maps each group name to its endpoint names by category,
+    and *callback_group_types* maps each group name to its ``MUTUALLY_EXCLUSIVE`` or ``REENTRANT`` type.
     """
     ctx = _build_template_context(
         target_name,
@@ -224,6 +229,7 @@ def render_templates(
         publisher_class=publisher_class,
         lifecycle=lifecycle,
         callback_groups=callback_groups,
+        callback_group_types=callback_group_types,
     )
 
     env = _get_env()
