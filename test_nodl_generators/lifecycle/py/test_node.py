@@ -16,6 +16,7 @@ from rclpy.action import ActionServer
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.lifecycle import LifecycleNode, LifecyclePublisher, TransitionCallbackReturn
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
@@ -276,3 +277,27 @@ def test_change_state_service_activates_and_reaches_the_peer(lifecycle_rig, peer
 
     assert request(Transition.TRANSITION_DEACTIVATE)
     assert node.cli_lifecycle_ping.get() is None
+
+
+def test_parameter_hook_is_called_only_while_configured_and_params_are_always_current(lifecycle_rig):
+    node, harness, executor = lifecycle_rig
+
+    def set_gain(value):
+        assert node.set_parameters([Parameter('gain', value=value)])[0].successful
+        assert node.params_.gain == value
+
+    assert node.parameter_updates == []
+    set_gain(2.0)
+    assert node.parameter_updates == []
+
+    assert node.trigger_configure() == TransitionCallbackReturn.SUCCESS
+    set_gain(3.0)
+    assert node.trigger_activate() == TransitionCallbackReturn.SUCCESS
+    set_gain(4.0)
+    assert node.trigger_deactivate() == TransitionCallbackReturn.SUCCESS
+    set_gain(5.0)
+    assert node.parameter_updates == [3.0, 4.0, 5.0]
+
+    assert node.trigger_cleanup() == TransitionCallbackReturn.SUCCESS
+    set_gain(6.0)
+    assert node.parameter_updates == [3.0, 4.0, 5.0]

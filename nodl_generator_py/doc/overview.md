@@ -405,6 +405,39 @@ self.param_listener_ = echo_node_base_parameters.echo_node.ParamListener(self)
 self.params_ = self.param_listener_.get_params()
 ```
 
+### Parameter updates
+
+`self.params_` stays current as parameters are set at runtime.
+Each set replaces `self.params_` with a new object and never changes the old one in place.
+A reader that binds `p = self.params_` once therefore sees a consistent snapshot for as long as it uses `p`.
+Read `self.params_` again to see later values.
+
+To react to a change, override `handle_parameter_update(self, params)` in the authored node.
+Its default does nothing.
+
+```python
+def handle_parameter_update(self, params) -> None:
+    self.get_logger().info(f'greeting is now {params.greeting}')
+```
+
+The hook follows these rules:
+
+- It receives the new values, and `self.params_` already holds them.
+- It does not run for the initial values.
+- It runs for a set of any parameter of the node, including one that NoDL does not declare.
+- It cannot reject a change, so put validation in the NoDL parameter validators.
+- It runs inside the set of the parameter, so it must not set parameters.
+- An exception from it propagates to the caller of the set.
+- A lifecycle node calls it only when `is_configured()` is true, so in the inactive and active states and never during a transition.
+  `self.params_` is current in every state.
+
+A rejection by another on-set callback leaves `self.params_` ahead of the node's values.
+The parameter library copies the new values before a later callback can reject the change, so `self.params_` and the hook have the new values while the node keeps the old ones.
+
+A parameter set from another thread during a lifecycle transition updates `self.params_` without calling the hook, because the node is not configured while it transitions.
+The transition handler may already have read the old value.
+Sets through the parameter services are serialized with the transitions in the default callback group, so they are not affected.
+
 ## CLI reference
 
 The CMake function and the `ament_python` build call the generator internally.
