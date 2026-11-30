@@ -237,3 +237,16 @@ Main at `c5fcb9e` includes managed subscriptions (#292) and managed service serv
 The earlier isolated composition and gate results are historical.
 The generator creates each configured group once and forwards it every time a managed endpoint is created.
 The runtime test checks that both endpoints disappear on deactivation and reappear in their original groups on reactivation.
+
+## Python generator
+
+Task 2 of the plan adds the same configuration to `codegen.python`, and differs from C++ as follows:
+
+- The root carries it under a new root-only `role: NODE`, because `codegen.python` rejected every role on the root before.
+  `NODE` accepts only `callback_groups`, and the provider roles reject it.
+- The generator creates each group right after `super().__init__()`, sorted by name, as `self._nodl_callback_group_<name>`, and passes it as `callback_group=` to `create_subscription` and `create_service`.
+- There is no version guard, because rclpy has accepted a callback group on both calls since before Humble.
+- The GIL limits the benefit of separate groups to handlers that block or release it.
+- A `Managed` create lambda reads the member each time it runs, so every activation reuses the configured group object.
+  rclpy holds group members as weak references, so a destroyed subscription or service leaves its group once it is collected.
+- Validation is the shared `validate_callback_groups` of `nodl_generator_common`, run before any output is written in both CLI modes.

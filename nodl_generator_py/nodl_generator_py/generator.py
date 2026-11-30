@@ -15,10 +15,11 @@ import jinja2
 import yaml
 from jsonschema import ValidationError
 
+from nodl_generator_common.callback_groups import validate_callback_groups
 from nodl_generator_common.naming import to_member_name
 from nodl_generator_common.parameters import nest_dotted_parameters
 from nodl_generator_common.plan import CodegenError, CodegenPlanner, CodegenSchema, Walk, plan
-from nodl_generator_py.models import CodegenPython, Role
+from nodl_generator_py.models import CallbackGroup, CodegenPython, Role
 from nodl_schema.loader import IncludedDocument
 from nodl_schema.models import NodlDocument
 
@@ -118,6 +119,7 @@ def _endpoints(
     kind: str,
     member_prefix: str,
     callback_prefix: str | None = None,
+    callback_groups: dict[str, str] | None = None,
 ) -> list[dict]:
     result = []
     for endpoint in items or []:
@@ -131,6 +133,8 @@ def _endpoints(
         }
         if callback_prefix:
             item['callback_name'] = f'{callback_prefix}{identifier}'
+        if callback_groups and endpoint.name in callback_groups:
+            item['callback_group'] = callback_groups[endpoint.name]
         if getattr(endpoint, 'qos', None) is not None:
             item['qos_py'] = _qos_to_py(endpoint.qos)
         result.append(item)
@@ -165,9 +169,31 @@ CODEGEN_PY_SCHEMA = CodegenSchema(
 )
 
 
-class PythonPlanner(CodegenPlanner[CodegenPython]):
-    """Find the base class, and generate every included document without ``codegen.python``.
+_GROUP_CLASSES = {
+    'MUTUALLY_EXCLUSIVE': 'MutuallyExclusiveCallbackGroup',
+    'REENTRANT': 'ReentrantCallbackGroup',
+}
 
+
+def _group_member(name: str) -> str:
+    return f'_nodl_callback_group_{name}'
+
+
+def _group_assignments(groups: dict[str, CallbackGroup]) -> dict[str, dict[str, str]]:
+    """Map each endpoint category to its endpoint names and the member holding their group."""
+    assignments: dict[str, dict[str, str]] = {}
+    for group_name, group in groups.items():
+        for category in (field for field in group.__fields__ if 'type' != field):
+            assignments.setdefault(category, {}).update({
+                endpoint: _group_member(group_name) for endpoint in getattr(group, category) or []
+            })
+    return assignments
+
+
+class PythonPlanner(CodegenPlanner[CodegenPython]):
+    """Find the base class and callback groups, and generate every included document without ``codegen.python``.
+
+    The root may have role ``NODE``, whose ``callback_groups`` set :attr:`callback_groups`.
     The walk stops at an included document with ``codegen.python``, since it already has an implementation.
     ``BASE_CLASS`` contributes its class, and ``NO_GENERATE`` contributes nothing.
     :meth:`finalize` sets :attr:`base_class` to the single base class,
@@ -177,27 +203,41 @@ class PythonPlanner(CodegenPlanner[CodegenPython]):
     def __init__(self) -> None:
         self.base_classes: list[CodegenPython] = []
         self.base_class: CodegenPython = _DEFAULT_BASE
+        self.callback_groups: dict[str, CallbackGroup] = {}
+        self._errors: list[str] = []
 
     def root(self, config: Optional[CodegenPython]) -> None:
-        if config is not None:
+        if config is None:
+            return
+        if config.role is not Role.NODE:
             raise CodegenError(
                 f'The root document has codegen.python role {config.role.value}, '
                 'which describes an included provider, not the node being generated. '
-                'Move the provider metadata to an included document and omit codegen.python on the root.'
+                'The root may carry only role NODE. '
+                'Move the provider metadata to an included document or omit codegen.python on the root.'
             )
+        self.callback_groups = config.callback_groups or {}
 
     def visit(self, included: IncludedDocument, config: Optional[CodegenPython]) -> Walk:
         if config is None:
             return Walk.CONTINUE
         if config.role is Role.BASE_CLASS:
             self.base_classes.append(config)
+        elif config.role is Role.NODE:
+            self._errors.append(
+                'codegen.python role NODE is only valid on the root document being generated, '
+                f'but {included.ref} ({included.path}) declares it.'
+            )
         return Walk.STOP
 
     def finalize(self) -> None:
         """Set :attr:`base_class` to the single base class, if there is one.
 
-        Raises :class:`CodegenError` if multiple base classes are found.
+        Raises :class:`CodegenError` if a document has a role that is invalid where it is,
+        or if multiple base classes are found.
         """
+        if self._errors:
+            raise CodegenError('\n'.join(self._errors))
         if len(self.base_classes) > 1:
             classes = ', '.join(base.class_ for base in self.base_classes if base.class_ is not None)
             raise CodegenError(
@@ -212,6 +252,7 @@ def _render_python(
     doc: NodlDocument,
     target_name: str,
     base: CodegenPython = _DEFAULT_BASE,
+    callback_groups: dict[str, CallbackGroup] | None = None,
 ) -> str:
     """Render an already resolved document of only the entities to generate."""
     if doc.include:
@@ -220,12 +261,20 @@ def _render_python(
         raise ValueError(f'target name must be a valid Python identifier: {target_name!r}')
 
     imports = {f'from {base.module} import {base.class_}'}
+    groups = dict(sorted((callback_groups or {}).items()))
+    assignments = _group_assignments(groups)
     publishers = _endpoints(doc.publishers, imports, 'msg', 'pub_')
-    subscriptions = _endpoints(doc.subscriptions, imports, 'msg', 'sub_', 'on_')
-    service_servers = _endpoints(doc.service_servers, imports, 'srv', 'srv_', 'on_')
+    subscriptions = _endpoints(
+        doc.subscriptions, imports, 'msg', 'sub_', 'on_', callback_groups=assignments.get('subscriptions')
+    )
+    service_servers = _endpoints(
+        doc.service_servers, imports, 'srv', 'srv_', 'on_', callback_groups=assignments.get('service_servers')
+    )
     service_clients = _endpoints(doc.service_clients, imports, 'srv', 'cli_')
     action_servers = _endpoints(doc.action_servers, imports, 'action', 'action_srv_', 'execute_')
     action_clients = _endpoints(doc.action_clients, imports, 'action', 'action_cli_')
+    group_classes = {_GROUP_CLASSES[group.type.value] for group in groups.values()}
+    imports.update(f'from rclpy.callback_groups import {group_class}' for group_class in group_classes)
     if subscriptions or service_servers or action_servers:
         imports.add('import abc')
     if base.lifecycle and (subscriptions or service_servers):
@@ -256,6 +305,10 @@ def _render_python(
         publisher_method=base.publisher_method,
         lifecycle=bool(base.lifecycle),
         node_name=_target_to_node_name(target_name),
+        callback_groups=[
+            {'member_name': _group_member(name), 'group_class': _GROUP_CLASSES[group.type.value]}
+            for name, group in groups.items()
+        ],
         imports=sorted(imports, key=lambda value: (value.startswith('from '), value)),
         params_module=f'{target_name}_parameters' if doc.parameters else None,
         publishers=publishers,
@@ -271,8 +324,9 @@ def generate_python(source: Path, target_name: str) -> PythonGeneration:
     """Resolve includes and generate Python content from a NoDL source file."""
     planner = PythonPlanner()
     planned = plan(source, CODEGEN_PY_SCHEMA, planner)
+    validate_callback_groups(planner.callback_groups, planned.doc)
     return PythonGeneration(
-        module=_render_python(planned.doc, target_name, planner.base_class),
+        module=_render_python(planned.doc, target_name, planner.base_class, planner.callback_groups),
         parameters_yaml=generate_parameter_yaml(planned.doc, target_name),
         sources=planned.sources,
     )

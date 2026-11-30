@@ -116,6 +116,16 @@ if(BUILD_TESTING)
   add_python_fixture(parameters parameters_node_base)
   add_python_fixture(kitchen_sink kitchen_sink_node_base)
   add_python_fixture(lifecycle lifecycle_node_base)
+
+  # The generated modules share a package name, so the test loads each from its file.
+  foreach(variant defaults shared separate reentrant lifecycle)
+    nodl_generate_py(py_callback_${variant}_base
+      callback_groups/py/${variant}.nodl.yaml NO_INDEX)
+  endforeach()
+  ament_add_pytest_test(test_callback_groups callback_groups/py/test_node.py
+    ENV NODL_GENERATED_DIR=${CMAKE_CURRENT_BINARY_DIR}/nodl_generated
+    TIMEOUT 60
+  )
 endif()
 
 ament_package()
