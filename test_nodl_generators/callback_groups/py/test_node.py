@@ -153,7 +153,7 @@ def test_service_progress_while_work_blocks(spin, work, namespace, variant, conc
 def _entity_groups(node):
     """Return the callback group of the ``work`` subscription and ``status`` service, or None while one is absent."""
     subscription = next((s for s in node.subscriptions if s.topic_name.endswith('/work')), None)
-    service = next((s for s in node.services if s.service_name.endswith('/status')), None)
+    service = next((s for s in node.services if s.srv_name.endswith('status')), None)
     return (
         None if subscription is None else subscription.callback_group,
         None if service is None else service.callback_group,
