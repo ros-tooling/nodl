@@ -15,7 +15,7 @@ import jinja2
 import yaml
 from jsonschema import ValidationError
 
-from nodl_generator_common.callback_groups import validate_callback_groups
+from nodl_generator_common.callback_groups import group_assignments, validate_callback_groups
 from nodl_generator_common.naming import to_member_name
 from nodl_generator_common.parameters import nest_dotted_parameters
 from nodl_generator_common.plan import CodegenError, CodegenPlanner, CodegenSchema, Walk, plan
@@ -179,15 +179,9 @@ def _group_member(name: str) -> str:
     return f'_nodl_callback_group_{name}'
 
 
-def _group_assignments(groups: dict[str, CallbackGroup]) -> dict[str, dict[str, str]]:
-    """Map each endpoint category to its endpoint names and the member holding their group."""
-    assignments: dict[str, dict[str, str]] = {}
-    for group_name, group in groups.items():
-        for category in (field for field in group.__fields__ if 'type' != field):
-            assignments.setdefault(category, {}).update({
-                endpoint: _group_member(group_name) for endpoint in getattr(group, category) or []
-            })
-    return assignments
+def _plain_callback_groups(groups: dict[str, CallbackGroup]) -> dict[str, dict[str, list[str]]]:
+    """Reduce callback group models to the group name, category and endpoint names the shared helpers take."""
+    return {name: group.dict(exclude={'type'}, exclude_none=True) for name, group in groups.items()}
 
 
 class PythonPlanner(CodegenPlanner[CodegenPython]):
@@ -262,7 +256,10 @@ def _render_python(
 
     imports = {f'from {base.module} import {base.class_}'}
     groups = dict(sorted((callback_groups or {}).items()))
-    assignments = _group_assignments(groups)
+    assignments = {
+        category: {endpoint: _group_member(name) for endpoint, name in endpoints.items()}
+        for category, endpoints in group_assignments(_plain_callback_groups(groups)).items()
+    }
     publishers = _endpoints(doc.publishers, imports, 'msg', 'pub_')
     subscriptions = _endpoints(
         doc.subscriptions, imports, 'msg', 'sub_', 'on_', callback_groups=assignments.get('subscriptions')
@@ -324,7 +321,7 @@ def generate_python(source: Path, target_name: str) -> PythonGeneration:
     """Resolve includes and generate Python content from a NoDL source file."""
     planner = PythonPlanner()
     planned = plan(source, CODEGEN_PY_SCHEMA, planner)
-    validate_callback_groups(planner.callback_groups, planned.doc)
+    validate_callback_groups(_plain_callback_groups(planner.callback_groups), planned.doc)
     return PythonGeneration(
         module=_render_python(planned.doc, target_name, planner.base_class, planner.callback_groups),
         parameters_yaml=generate_parameter_yaml(planned.doc, target_name),

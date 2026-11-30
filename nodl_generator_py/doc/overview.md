@@ -303,6 +303,7 @@ A multi-threaded executor runs callbacks of different groups in parallel, and ca
 Because of the GIL, groups only help when a handler blocks or releases the GIL.
 See the [ROS callback groups guide](https://github.com/ros2/ros2_documentation/blob/rolling/source/ROS-Framework/nodes/Working-with-nodes/Using-callback-groups.rst) for group types and executor behavior.
 Generated lifecycle nodes reuse the configured groups when they recreate subscriptions and service servers on activation.
+`handle_parameter_update` does not run in a configured group, because it runs in the thread that sets the parameter.
 
 ## Includes and lifecycle nodes
 
