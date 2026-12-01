@@ -394,7 +394,14 @@ A call made from `handle_activate` right after startup can still precede that di
 Every `Gated` member registers an activation slot, so service clients are registered in document order, then action clients, after the subscriptions and service servers.
 
 A service handler of a lifecycle node can be an `async def` that awaits a client call, so it answers later without blocking an executor thread.
-A request that is pending when the node deactivates gets no response, its caller sees a timeout, and the node logs one warning naming the service when the handler answers or gives up.
+The lifecycle rule for a service server follows:
+
+- A request that is pending when the node deactivates gets no response, and its caller sees a timeout.
+- The node logs one warning for that request, naming the service, when its handler answers or gives up, and keeps running.
+- `handle_deactivate` runs while the service still exists, so a node that tracks its pending requests can answer them there.
+- A client stays usable for a call made while the node was active, so a backend reply that arrives after deactivation still reaches its callback.
+- After reactivation the service answers new requests as before.
+
 A handler holds its callback group until it returns, so a service whose handler awaits a client and that client go in one reentrant group, or in groups that do not contain each other's entities.
 The guide [Calling services without blocking](https://nodl.readthedocs.io/en/latest/calling-services-without-blocking.html) has the full rules and an example.
 

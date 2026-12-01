@@ -128,7 +128,7 @@ def test_the_handler_answers_with_the_result_of_the_backend(scene):
 @with_backend
 def test_the_timer_call_completes(scene):
     assert scene.spin_until(lambda: scene.frontend.logger.messages('info'))
-    assert ['The backend added 1 and 2 to 3'] == scene.frontend.logger.messages('info')[:1]
+    assert 'The backend added 1 and 2 to 3' == scene.frontend.logger.messages('info')[0]
 
 
 @with_gated_backend

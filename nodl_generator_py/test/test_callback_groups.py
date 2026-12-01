@@ -256,7 +256,10 @@ def test_lifecycle_base_reads_group_members_in_create_lambdas(tmp_path):
     lambdas = [
         node
         for node in ast.walk(tree)
-        if isinstance(node, ast.Lambda) and isinstance(node.body, ast.Call) and node.body.keywords
+        if isinstance(node, ast.Lambda)
+        and isinstance(node.body, ast.Call)
+        and isinstance(node.body.func, ast.Attribute)
+        and node.body.func.attr.startswith('create_')
     ]
     assert len(lambdas) == 2
     for lambda_ in lambdas:

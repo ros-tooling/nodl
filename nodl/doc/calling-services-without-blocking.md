@@ -2,7 +2,7 @@
 
 A callback that needs the answer of another service, such as a service handler that asks a backend, must not wait for the reply while it holds an executor thread.
 This page shows how a generated node does it, and what a lifecycle node does with a request that is still waiting when the node deactivates.
-The example is a `backend` node that adds two integers, and a lifecycle `frontend` node that serves the same service by asking the backend.
+The example is a backend node that adds two integers, and a lifecycle frontend node that serves the same service by asking the backend.
 A timer of the frontend also calls the backend and logs the result.
 Both are built and run in CI.
 
@@ -46,6 +46,7 @@ The frontend serves `~/add_two_ints` and has a client of the backend service:
 :language: yaml
 ```
 
+The Python executables are `backend_py` and `frontend_py`, so the frontend serves `/frontend_py/add_two_ints`.
 The `codegen.python.callback_groups` block puts the service and the client in one reentrant group, which the handler needs, as explained below.
 :::
 ::::
@@ -60,10 +61,10 @@ The executor runs other callbacks while the handler is suspended, and sends the 
 ```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/python/frontend.py
 :language: python
 :start-at: async def on_add_two_ints
-:end-at: return response
+:end-before: def handle_activate
 ```
 
-A callback that cannot be a coroutine, such as a timer or a subscription callback, chains the rest of its work onto the future with `add_done_callback`:
+A callback that is not a coroutine, such as a timer callback, chains the rest of its work onto the future with `add_done_callback`:
 
 ```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/python/frontend.py
 :language: python

@@ -33,7 +33,7 @@ class Frontend(FrontendPyBase):
         self.timer = None
         return TransitionCallbackReturn.SUCCESS
 
-    # A callback that cannot be a coroutine chains the rest of its work onto the future of the call.
+    # A callback that is not a coroutine, such as a timer callback, chains the rest of its work onto the future of the call.
     def on_timer(self):
         if (client := self.cli_backend_add_two_ints.get()) is not None:
             client.call_async(AddTwoInts.Request(a=1, b=2)).add_done_callback(self.on_timer_reply)
