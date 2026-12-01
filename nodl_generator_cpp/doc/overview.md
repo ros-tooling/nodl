@@ -9,7 +9,7 @@ Generated files are never edited by hand — they are regenerated whenever the `
 This is the same generate-always pattern used by `rosidl_generator_cpp`.
 
 For what a NoDL document declares, see {external+nodl:doc}`concepts`.
-This package implements the "forward" workflow: a NoDL document is the source of truth that makes a node's interface
+This package implements the specification-to-node workflow (code generation): a NoDL document is the source of truth that makes a node's interface
 exist.
 
 ## CMake integration

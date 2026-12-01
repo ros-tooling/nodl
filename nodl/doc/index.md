@@ -1,57 +1,56 @@
-# NoDL
+# One contract for every node interface
 
-NoDL (Node Definition Language) is a schema and toolkit to describe a ROS 2 node's interface: parameters, topics (publishers and subscriptions), services (clients and servers), and actions (clients and servers).
+NoDL is a specification to describe the interface of a ROS 2 node: its parameters, topics, services and actions, with their types and QoS.
+The NoDL project provides the schema for this description, and tools that use it:
+
+- **Code generation:** generate the rclcpp or rclpy code that declares a node's parameters and endpoints, so the node's own code holds only its behavior.
+- **Documentation:** render an exact interface reference for each node, in Sphinx and rosdoc2.
+- **Conformance:** check a running node against its description, from the command line or as a `colcon test`.
+- **Inspection:** describe the interface of a running node, to start a description from existing code.
+- **Validation:** check a description against the schema, and compare two descriptions.
 
 :::{note}
 **Status: v2 is out!**
 The schema and APIs are reasonably stable, and we believe NoDL is ready for early adoption.
 :::
 
-## Documentation
-
 ```{toctree}
-:maxdepth: 2
+:maxdepth: 1
 
 Home <self>
 why-nodl
 concepts
-schema
-documenting
-migrating-lifecycle-nodes
-CMake API <_generated/cmake/index>
-roadmap
-tutorials/index
 ```
-
-## Packages
-
-NoDL is a language for defining ROS nodes, but the NoDL Project comprises a variety of packages built for different features around using NoDL documents.
-Documentation for these packages is available:
-
-**`nodl`**: {package-description}`nodl` This site is its core documentation.
-
-```{package-list}
-```
-
-Each package's own documentation is staged into this site from its `doc/` tree at build time
-(see {repo}`nodl/doc/package_docs.py`); the same sources build standalone under `rosdoc2` for docs.ros.org.
 
 ```{toctree}
 :maxdepth: 1
-:caption: Packages
-:hidden:
+:caption: Tutorials
 
-ament_nodl <_generated/packages/ament_nodl/overview>
-nodl_common_interfaces <_generated/packages/nodl_common_interfaces/overview>
-nodl_docgen <_generated/packages/nodl_docgen/overview>
-nodl_generator_common <_generated/packages/nodl_generator_common/overview>
-nodl_generator_cpp <_generated/packages/nodl_generator_cpp/overview>
-nodl_generator_py <_generated/packages/nodl_generator_py/overview>
-nodl_observe <_generated/packages/nodl_observe/overview>
-nodl_runtime_cpp <_generated/packages/nodl_runtime_cpp/overview>
-nodl_runtime_py <_generated/packages/nodl_runtime_py/overview>
-nodl_schema <_generated/packages/nodl_schema/overview>
-ros2nodl <_generated/packages/ros2nodl/overview>
+tutorials/basics
+tutorials/dummy-robot
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Guides
+
+documenting
+migrating-lifecycle-nodes
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Reference
+
+schema
+CMake API <_generated/cmake/index>
+packages
+```
+
+```{toctree}
+:maxdepth: 1
+
+roadmap
 ```
 
 ## Source

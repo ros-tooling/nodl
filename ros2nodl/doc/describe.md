@@ -1,7 +1,7 @@
 # Describe
 
 `ros2 nodl describe` turns a running or captured ROS 2 node into a NoDL draft.
-It is the interpretation half of the backward workflow:
+It is the interpretation half of the node-to-specification workflow (inspection):
 
 > Observe records everything; describe interprets it.
 
@@ -110,5 +110,5 @@ Endpoint filtering matches both name tail and type, so a user endpoint with the
 same name but a different type remains. Use `--include-ros-infra` to disable
 filtering.
 
-See {external+nodl:doc}`concepts` for the backward workflow and
+See {external+nodl:doc}`concepts` for the node-to-specification workflow and
 {external+nodl:doc}`schema` for the document format.

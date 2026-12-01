@@ -47,7 +47,7 @@ The docs package list is generated from it at build time, and the README links t
 A new package directory is picked up by colcon, but these files list packages by hand.
 - `release-please-config.json`: add its `package.xml` to `extra-files`, for every package including tests and tutorials. `tools/check_release_versions.py` fails CI when one is missing. See [RELEASING.md](RELEASING.md).
 - `.github/workflows/test.yml`: add the directory to the brace list in the path filter, and the package name to `package-name` for any package whose tests CI should run. A package that is only built as a dependency still needs the filter entry.
-- `nodl/doc/package_docs.py` `PACKAGES` and the toctree in `nodl/doc/index.md`: add a documented package (one with `doc/overview.md`) to both. Test fixtures, tutorials and the `nodl` metapackage are not listed.
+- `nodl/doc/package_docs.py` `PACKAGES` and the toctree in `nodl/doc/packages.md`: add a documented package (one with `doc/overview.md`) to both. Test fixtures, tutorials and the `nodl` metapackage are not listed.
 - `rosdoc2.yaml` in the package directory: add one for a documented package. `.github/workflows/rosdoc2.yml` finds it by that file and needs no edit.
 - `nodl/package.xml`: add an `exec_depend` only if the metapackage should pull the package in.
 - `nodl/rosdoc2/index.rst`: add a row to the package table.
