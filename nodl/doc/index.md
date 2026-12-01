@@ -15,12 +15,34 @@ The schema and APIs are reasonably stable, and we believe NoDL is ready for earl
 Home <self>
 why-nodl
 concepts
-schema
+```
+
+```{toctree}
+:maxdepth: 2
+
+tutorials/index
+```
+
+```{toctree}
+:maxdepth: 2
+:caption: Guides
+
 documenting
 migrating-lifecycle-nodes
+```
+
+```{toctree}
+:maxdepth: 2
+:caption: Reference
+
+schema
 CMake API <_generated/cmake/index>
+```
+
+```{toctree}
+:maxdepth: 2
+
 roadmap
-tutorials/index
 ```
 
 ## Packages
