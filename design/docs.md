@@ -48,7 +48,7 @@ CI for this build is in `.github/workflows/rosdoc2.yml`
 
 The top-level `nodl/doc` Sphinx project builds every project-level page plus every package's `overview` in one site.
 It does not re-author anything: at build time `nodl/doc/package_docs.py` copies each `<pkg>/doc/` tree into `nodl/doc/_generated/packages/<pkg>/` (gitignored), skipping the per-package `conf.py`.
-`conf.py`'s `setup()` calls that staging step alongside the existing schema mirror, and `index.md` lists the staged `overview` pages in a "Packages" toctree.
+`conf.py`'s `setup()` calls that staging step alongside the existing schema mirror, and `packages.md` lists the staged `overview` pages in a "Packages" toctree.
 The "Packages" bullet list on that page is rendered by the `package-list` directive in `package_docs.py`, from each package's `package.xml` `<description>`.
 Copying whole subtrees keeps each package's internal relative links valid inside the combined site.
 
@@ -60,7 +60,7 @@ Four edits, all of which the combined build enforces under warnings-as-errors:
 
 1. Add `<pkg>/doc/overview.md` and `<pkg>/doc/conf.py`.
 2. Add `<pkg>/rosdoc2.yaml` with the builders for that package type.
-3. Add the package to `PACKAGES` in `nodl/doc/package_docs.py` and to the "Packages" toctree in `nodl/doc/index.md`.
+3. Add the package to `PACKAGES` in `nodl/doc/package_docs.py` and to the "Packages" toctree in `nodl/doc/packages.md`.
 4. Add the package to the matrix in `.github/workflows/rosdoc2.yml`.
 
 ## Cross-references
