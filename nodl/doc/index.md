@@ -1,6 +1,13 @@
-# NoDL
+# One contract for every node interface
 
-NoDL (Node Definition Language) is a schema and toolkit to describe a ROS 2 node's interface: parameters, topics (publishers and subscriptions), services (clients and servers), and actions (clients and servers).
+NoDL is a specification to describe the interface of a ROS 2 node: its parameters, topics, services and actions, with their types and QoS.
+The NoDL project provides the schema for this description, and tools that use it:
+
+- **Code generation:** generate the rclcpp or rclpy code that declares a node's parameters and endpoints, so the node's own code holds only its behavior.
+- **Documentation:** render an exact interface reference for each node, in Sphinx and rosdoc2.
+- **Conformance:** check a running node against its description, from the command line or as a `colcon test`.
+- **Inspection:** describe the interface of a running node, to start a description from existing code.
+- **Validation:** check a description against the schema, and compare two descriptions.
 
 :::{note}
 **Status: v2 is out!**
