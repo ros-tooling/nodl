@@ -39,7 +39,7 @@ _logger = logging.getLogger(__name__)
 def run_node(
     node_class: Callable[[], Node],
     *,
-    executor_class: Callable[[], Executor] = SingleThreadedExecutor,
+    executor_class: Callable[..., Executor] = SingleThreadedExecutor,
     args: list[str] | None = None,
 ) -> int:
     """Construct and spin ``node_class()`` until SIGINT, SIGTERM or rclpy shutdown.
@@ -65,7 +65,7 @@ def run_node(
     Otherwise the first error in cleanup propagates, and any others are logged.
 
     :param node_class: Callable that takes no arguments and returns the node.
-    :param executor_class: Callable that takes no arguments and returns the executor to spin the node with,
+    :param executor_class: Callable that can be called with no arguments and returns the executor to spin the node with,
         for example ``rclpy.executors.MultiThreadedExecutor``.
     :param args: Command line arguments for ``rclpy.init``, with the program name first like ``sys.argv``, which is the default.
     :return: The process exit code, 0 after a clean shutdown.
@@ -139,7 +139,7 @@ def _clean_up(
     for sig, handler in previous_handlers.items():
         signal.signal(sig, handler)
 
-    steps: list[tuple[str, Callable[[], object]]] = []
+    steps: list[tuple[str, Callable[..., object]]] = []
     if executor is not None:
         steps.append(('executor shutdown', executor.shutdown))
     if isinstance(node, LifecycleNode):
@@ -159,7 +159,7 @@ def _clean_up(
     return None if loop_failed or not errors else errors[0][1]
 
 
-def _attempt(name: str, step: Callable[[], object], errors: list[tuple[str, Exception]]) -> None:
+def _attempt(name: str, step: Callable[..., object], errors: list[tuple[str, Exception]]) -> None:
     try:
         step()
     except Exception as error:
