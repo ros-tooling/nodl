@@ -69,15 +69,6 @@ class RegistryNode(LifecycleNode):
 
 
 @pytest.fixture
-def rclpy_context():
-    rclpy.init()
-    try:
-        yield
-    finally:
-        rclpy.shutdown()
-
-
-@pytest.fixture
 def node(rclpy_context):
     node = RegistryNode()
     node.add_slot('a')

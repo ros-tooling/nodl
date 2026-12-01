@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
+import rclpy
 from fixture_nodes import READY
 
 TEST_DIR = Path(__file__).parent
@@ -112,3 +113,15 @@ def run_script():
     for node in processes:
         if node.process.poll() is None:
             node.kill()
+
+
+@pytest.fixture(scope='module')
+def rclpy_context():
+    """Initialize rclpy once for the tests of a module that use it, and shut it down after them.
+
+    rclpy on Humble uses Fast DDS 2.6, which can crash when a process repeatedly creates and destroys participants with lifecycle nodes.
+    A test that needs a context of its own, such as one that calls ``run_node``, must not use this fixture.
+    """
+    rclpy.init()
+    yield
+    rclpy.shutdown()
