@@ -376,6 +376,7 @@ codegen:
 A generated node with a `lifecycle: true` base creates its subscriptions and service servers when the node activates and destroys them when it deactivates.
 Each `sub_<name>` and `srv_<name>` member is a `nodl_runtime_py.managed.Managed`, which `__init__` constructs with the same type, name, QoS and `on_<name>` callback as a node that is not a lifecycle node.
 Its destroy function is `destroy_subscription` for a subscription and `destroy_service` for a service server.
+Destroying a service server drops the response of an `async def` handler that answers after deactivation, with a warning.
 The member only holds the endpoint, so use `on_<name>` to handle messages and requests.
 Subscriptions are created in the order they appear in the NoDL document, then service servers in theirs, ahead of the members of an authored subclass.
 

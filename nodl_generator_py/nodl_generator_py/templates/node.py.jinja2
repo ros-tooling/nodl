@@ -69,7 +69,7 @@ class {{ class_name }}({{ base_class }}{% if subscriptions or service_servers or
                 callback_group=self.{{ service.callback_group }},
 {% endif %}
             ),
-            self.destroy_service,
+            lambda service: destroy_service(self, service),
         )
     {% else %}
         self.{{ service.member_name }} = self.create_service(

@@ -253,7 +253,11 @@ def test_lifecycle_base_reads_group_members_in_create_lambdas(tmp_path):
     groups = {'serial': {'type': 'MUTUALLY_EXCLUSIVE', 'subscriptions': ['image'], 'service_servers': ['status']}}
     module = generate_python(_source(tmp_path, groups, lifecycle=True), 'node_base').module
     tree = ast.parse(module)
-    lambdas = [node for node in ast.walk(tree) if isinstance(node, ast.Lambda)]
+    lambdas = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Lambda) and isinstance(node.body, ast.Call) and node.body.keywords
+    ]
     assert len(lambdas) == 2
     for lambda_ in lambdas:
         keywords = {keyword.arg: ast.unparse(keyword.value) for keyword in lambda_.body.keywords}

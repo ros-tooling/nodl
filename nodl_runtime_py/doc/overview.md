@@ -108,6 +108,22 @@ Creating endpoints on activation has these costs:
 - A service request sent while the node is inactive is not served, and the service is not discoverable.
 - Activation fails if an endpoint cannot be created.
 
+### Responses after deactivation
+
+An `async def` service handler answers after its coroutine returns, which can be after the node deactivates and destroys the service.
+`rclpy` raises `InvalidHandle` when it sends a response through a destroyed service, and the exception stops `spin` on Humble and sometimes on Jazzy.
+A service server of a generated lifecycle node drops such a response instead, and the node logs the warning `Dropped the response of service '<resolved name>', the service no longer exists`.
+
+The lifecycle rule for a service server follows:
+
+- A request that is pending when the node deactivates gets no response, and its caller sees a timeout.
+- The node logs one warning for that request, naming the service, when its handler answers or gives up, and keeps running.
+- `handle_deactivate` runs while the service still exists, so a node that tracks its pending requests can answer them there.
+- A client stays usable for a call made while the node was active, so a backend reply that arrives after deactivation still reaches its callback.
+- After reactivation the service answers new requests as before.
+
+A synchronous handler sends its response in the same step as the handler, so it never answers after deactivation.
+
 ### Outgoing entities handed out while active
 
 A `nodl_runtime_py.Gated` member holds an entity that the node uses to initiate traffic, such as a service client or an action client.
