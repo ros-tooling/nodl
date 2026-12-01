@@ -3,7 +3,6 @@
 """Tests of Gated."""
 
 import pytest
-import rclpy
 from lifecycle_msgs.srv import GetState
 from rclpy.lifecycle import TransitionCallbackReturn as Result
 
@@ -46,14 +45,12 @@ class GatedNode(LifecycleNode):
 
 
 @pytest.fixture
-def node():
-    rclpy.init()
+def node(rclpy_context):
     node = GatedNode()
     try:
         yield node
     finally:
         node.destroy_node()
-        rclpy.shutdown()
 
 
 def activate(node):

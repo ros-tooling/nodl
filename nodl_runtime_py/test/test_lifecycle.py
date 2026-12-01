@@ -3,7 +3,6 @@
 """Tests of the transition order and sealing of LifecycleNode."""
 
 import pytest
-import rclpy
 from rclpy.lifecycle import LifecycleState
 from rclpy.lifecycle import TransitionCallbackReturn as Result
 from std_msgs.msg import String
@@ -51,14 +50,12 @@ class RecordingNode(LifecycleNode):
 
 
 @pytest.fixture
-def node():
-    rclpy.init()
+def node(rclpy_context):
     node = RecordingNode()
     try:
         yield node
     finally:
         node.destroy_node()
-        rclpy.shutdown()
 
 
 def state_label(node):
@@ -84,20 +81,16 @@ def test_configure_activate_deactivate_cleanup_run_the_hooks_in_order(node):
     assert 'unconfigured' == state_label(node)
 
 
-def test_hooks_default_to_success():
-    rclpy.init()
-    try:
-        plain = LifecycleNode('plain_node')
-        for trigger in (
-            plain.trigger_configure,
-            plain.trigger_activate,
-            plain.trigger_deactivate,
-            plain.trigger_cleanup,
-        ):
-            assert SUCCESS == trigger()
-        plain.destroy_node()
-    finally:
-        rclpy.shutdown()
+def test_hooks_default_to_success(rclpy_context):
+    plain = LifecycleNode('plain_node')
+    for trigger in (
+        plain.trigger_configure,
+        plain.trigger_activate,
+        plain.trigger_deactivate,
+        plain.trigger_cleanup,
+    ):
+        assert SUCCESS == trigger()
+    plain.destroy_node()
 
 
 @pytest.mark.parametrize('failure', [FAILURE, ERROR, RuntimeError('hook failure')], ids=['failure', 'error', 'raise'])
@@ -227,23 +220,19 @@ def test_a_subclass_of_a_subclass_cannot_define_a_transition_callback():
         type('Sealed', (RecordingNode,), {'on_cleanup': lambda self, state: SUCCESS})
 
 
-def test_state_is_passed_to_the_hooks():
-    rclpy.init()
-    try:
-        seen = []
+def test_state_is_passed_to_the_hooks(rclpy_context):
+    seen = []
 
-        class StateNode(LifecycleNode):
-            def handle_activate(self, state):
-                seen.append(state)
-                return SUCCESS
+    class StateNode(LifecycleNode):
+        def handle_activate(self, state):
+            seen.append(state)
+            return SUCCESS
 
-        node = StateNode('state_node')
-        node.trigger_configure()
-        node.trigger_activate()
-        assert [LifecycleState(state_id=2, label='inactive')] == seen
-        node.destroy_node()
-    finally:
-        rclpy.shutdown()
+    node = StateNode('state_node')
+    node.trigger_configure()
+    node.trigger_activate()
+    assert [LifecycleState(state_id=2, label='inactive')] == seen
+    node.destroy_node()
 
 
 def test_a_mixin_before_the_base_cannot_define_a_transition_callback():
