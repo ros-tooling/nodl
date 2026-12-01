@@ -89,7 +89,11 @@ protected:
 
   // --- Service server callbacks ---
 {% for srv in service_servers %}
+{% if srv.deferred %}
+  virtual void {{ srv.callback }}({{ srv.cpp_type }}::Request::SharedPtr request, nodl_runtime_cpp::Responder<{{ srv.cpp_type }}> responder) = 0;
+{% else %}
   virtual void {{ srv.callback }}({{ srv.cpp_type }}::Request::SharedPtr request, {{ srv.cpp_type }}::Response::SharedPtr response) = 0;
+{% endif %}
 {% endfor %}
 {% endif %}
 {% if action_servers %}

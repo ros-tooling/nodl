@@ -3,6 +3,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -117,6 +118,19 @@ public:
   {
     end_active_state(previous_state);
     return handle_error(previous_state);
+  }
+
+  /// A function that is false until the node next deactivates, and true from then on.
+  /**
+   * The function turns true when the node deactivates, after `handle_deactivate` returns and before the slots run their destroy functions,
+   * so a handler can still answer from `handle_deactivate`.
+   * It turns true on every path that destroys the slots, and stays false when `handle_deactivate` vetoes the deactivation.
+   * The function is safe to call from any thread and stays valid after the node is destroyed.
+   * Pass it as the `closed` argument of a `Responder` created while the node is active.
+   */
+  std::function<bool()> closed_after_now() const
+  {
+    return [epoch = deactivation_epoch_, created = deactivation_epoch_->load()] { return created != epoch->load(); };
   }
 
 protected:
@@ -256,6 +270,7 @@ private:
     if (!slots_locked_) {
       return;
     }
+    ++*deactivation_epoch_;
     const bool destroyed_any = 0 != active_slots_;
     while (0 != active_slots_) {
       --active_slots_;
@@ -290,6 +305,8 @@ private:
   std::size_t active_slots_ = 0;
   /// True from the start of the activation of the slots until they are destroyed.
   bool slots_locked_ = false;
+  const std::shared_ptr<std::atomic<std::uint64_t>> deactivation_epoch_ =
+    std::make_shared<std::atomic<std::uint64_t>>(0);
   /// True when `handle_deactivate` ran for the current active period.
   bool deactivate_hook_ran_ = false;
 };

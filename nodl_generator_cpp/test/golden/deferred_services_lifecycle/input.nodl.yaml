@@ -1,0 +1,19 @@
+---
+# Tests a deferred service server in a lifecycle node.
+# The listed service's callback receives a Responder, and the unlisted one keeps the response.
+
+nodl_version: 2
+
+include:
+  - ref: test://runtime_lifecycle_node
+
+codegen:
+  cpp:
+    role: NODE
+    deferred_service_servers: [slow]
+
+service_servers:
+  - name: slow
+    type: std_srvs/srv/Trigger
+  - name: fast
+    type: std_srvs/srv/Trigger
