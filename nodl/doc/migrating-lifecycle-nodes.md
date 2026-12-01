@@ -58,6 +58,7 @@ The runtime pages explain it under "Endpoints created on activation".
 A service or action client is a `Gated` member, so `get()` is null while the node is not active, as in a call from `handle_configure`, `handle_cleanup` or a thread that outlives deactivation.
 The runtime pages explain it under "Outgoing entities handed out while active".
 Stop timers in `handle_deactivate`.
+A service handler that waits for a reply from a client, and what happens to it when the node deactivates, are covered in {doc}`calling-services-without-blocking`.
 
 ::::{tabs}
 :::{group-tab} C++

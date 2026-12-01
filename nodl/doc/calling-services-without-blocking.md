@@ -1,0 +1,93 @@
+# Calling services without blocking
+
+A callback that needs the answer of another service, such as a service handler that asks a backend, must not wait for the reply while it holds an executor thread.
+This page shows how a generated node does it, and what a lifecycle node does with a request that is still waiting when the node deactivates.
+The example is a backend node that adds two integers, and a lifecycle frontend node that serves the same service by asking the backend.
+A timer of the frontend also calls the backend and logs the result.
+Both are built and run in CI.
+
+## Why a callback must not wait
+
+An executor runs a callback to completion on one of its threads, and the reply of a service call arrives as another callback.
+A handler that blocks until the reply arrives deadlocks on a single-threaded executor, because the only thread is the one that is blocked.
+On a multi-threaded executor it works only while another thread is free to run the reply callback, so it depends on the thread count and fails under load.
+A handler that does not block instead returns control to the executor, which runs other callbacks, including the reply, and finishes the handler later.
+
+## Lifecycle nodes
+
+A lifecycle node destroys its service servers when it deactivates, and a handler that is still waiting then has no service to answer through.
+These rules hold for a generated lifecycle node:
+
+- A request that is pending when the node deactivates gets no response, and its caller sees a timeout.
+- The node logs one warning for that request, naming the service, when its handler answers or gives up, and keeps running.
+- `handle_deactivate` runs while the service still exists, so a node that tracks its pending requests can answer them there.
+- A client stays usable for a call made while the node was active, so a backend reply that arrives after deactivation still reaches its callback.
+- After reactivation the service answers new requests as before.
+
+## Callers use a timeout
+
+A request that the node drops on deactivation is never answered, and neither is one to a backend that is down.
+A caller therefore never waits for a reply without a timeout, and treats a timeout as a failed call.
+
+## Interface
+
+The backend serves `/backend/add_two_ints`:
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/nodl/backend.nodl.yaml
+:language: yaml
+```
+
+The frontend serves `~/add_two_ints` and has a client of the backend service:
+
+::::{tabs}
+:::{group-tab} C++
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/nodl/frontend.nodl.yaml
+:language: yaml
+```
+
+The C++ executables are `backend_cpp` and `frontend_cpp`, which run the nodes `backend` and `frontend`, so the frontend serves `/frontend/add_two_ints`.
+`codegen.cpp.deferred_service_servers` lists the service servers whose handler answers later.
+The generated handler of a listed service receives a `nodl_runtime_cpp::Responder` instead of a response, and an unlisted service keeps the `(request, response)` signature.
+:::
+::::
+
+## Implementation
+
+::::{tabs}
+:::{group-tab} C++
+Start the call to the backend and return, and send the response from the callback of the call.
+The `Responder` carries the request to answer, and the client callback keeps a copy of it:
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/cpp/frontend.hpp
+:language: cpp
+:start-at: // The callback returns at once
+:end-before: private:
+```
+
+A timer or a subscription callback chains a call the same way, and handles the reply in the callback of the call:
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/cpp/frontend.hpp
+:language: cpp
+:start-at: // A timer chains a call
+:end-before: nodl_runtime_cpp::Managed<rclcpp::TimerBase>
+```
+
+A `Responder` is a copyable handle, and its copies share one state:
+
+- `send_response` sends once across all copies, from any thread. A second call throws `std::logic_error`.
+- It holds the service weakly, so it does not keep a deactivated service alive.
+  A response sent after the service is gone is dropped with a warning, such as `Dropped the response of service '/frontend/add_two_ints', the service no longer exists`.
+- When the last copy is destroyed without a response, it logs a warning that names the service, such as `Dropped the request of service '/frontend/add_two_ints', no response was sent`.
+- A send can block the calling thread until the caller's reader matches, up to about 100 ms with Cyclone DDS and `max_blocking_time` with Fast DDS.
+
+The client of a lifecycle node is a `Gated` member, and `cli_<name>_.get()` is null while the node is inactive.
+A handler that finds it null returns, and the `Responder` it drops logs `Dropped the request of service '/frontend/add_two_ints', no response was sent` instead of the warning above.
+:::
+::::
+
+## Example
+
+The package registers the nodes and tests that run the frontend on a single-threaded executor:
+it checks that the handler and the timer get the backend's answer, and that a request pending at deactivation gets no response while the node keeps running and answers again after reactivation.
+The package README lists the commands.
