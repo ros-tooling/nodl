@@ -1,17 +1,20 @@
 # Calling services without blocking
 
-A callback that needs the answer of another service, such as a service handler that asks a backend, must not wait for the reply while it holds an executor thread.
-This page shows how a generated node does it, and what a lifecycle node does with a request that is still waiting when the node deactivates.
+A callback must not block waiting for something that another callback of the same executor produces, such as the reply to a service call.
+This page covers the most common case, a callback that needs the answer of another service, such as a service handler that asks a backend.
+It shows how a generated node does it, and what a lifecycle node does with a request that is still waiting when the node deactivates.
 The example is a backend node that adds two integers, and a lifecycle frontend node that serves the same service by asking the backend.
 A timer of the frontend also calls the backend and logs the result.
 Both are built and run in CI.
 
 ## Why a callback must not wait
 
-An executor runs a callback to completion on one of its threads, and the reply of a service call arrives as another callback.
-A handler that blocks until the reply arrives deadlocks on a single-threaded executor, because the only thread is the one that is blocked.
-On a multi-threaded executor it works only while another thread is free to run the reply callback, so it depends on the thread count and fails under load.
-A handler that does not block instead returns control to the executor, which runs other callbacks, including the reply, and finishes the handler later.
+An executor runs a callback to completion on one of its threads.
+Many results arrive as other callbacks of the same executor: the reply to a service call, the response and result of an action goal, a message on a subscription, or a future that a timer completes.
+A callback that blocks until such a result arrives deadlocks on a single-threaded executor, because the only thread is the one that is blocked.
+On a multi-threaded executor it works only while another thread is free and the callback group of the delivering callback lets it run, so it depends on the thread count and the group layout, and fails under load.
+A callback that does not block instead returns control to the executor, which runs other callbacks, including the one that delivers the result, and finishes the work later.
+Waiting on something outside the executor, such as a file or a worker thread, does not deadlock this way, but it still keeps the thread from running other callbacks.
 
 ## Lifecycle nodes
 
