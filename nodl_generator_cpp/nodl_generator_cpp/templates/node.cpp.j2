@@ -49,9 +49,18 @@ namespace {{ namespace }}
 , {{ srv.member }}(*this, [this] {
     return this->create_service<{{ srv.cpp_type }}>(
       "{{ srv.name }}",
+{% if srv.deferred %}
+      [this](
+        std::shared_ptr<rclcpp::Service<{{ srv.cpp_type }}>> service,
+        std::shared_ptr<rmw_request_id_t> header,
+        {{ srv.cpp_type }}::Request::SharedPtr req) {
+        this->{{ srv.callback }}(
+          req,
+          nodl_runtime_cpp::Responder<{{ srv.cpp_type }}>(service, *header, this->get_logger(), this->closed_after_now()));
+      }{% else %}
       [this]({{ srv.cpp_type }}::Request::SharedPtr req, {{ srv.cpp_type }}::Response::SharedPtr res) {
         this->{{ srv.callback }}(req, res);
-      }{% if srv.callback_group %},
+      }{% endif %}{% if srv.callback_group %},
 #if RCLCPP_VERSION_GTE(28, 0, 0)
       rclcpp::ServicesQoS(),
 #else
@@ -112,9 +121,16 @@ namespace {{ namespace }}
 {% for srv in service_servers %}
   {{ srv.member }} = this->create_service<{{ srv.cpp_type }}>(
     "{{ srv.name }}",
+{% if srv.deferred %}
+    [this](
+      std::shared_ptr<rclcpp::Service<{{ srv.cpp_type }}>> service,
+      std::shared_ptr<rmw_request_id_t> header,
+      {{ srv.cpp_type }}::Request::SharedPtr req) {
+      this->{{ srv.callback }}(req, nodl_runtime_cpp::Responder<{{ srv.cpp_type }}>(service, *header, this->get_logger()));
+    }{% else %}
     [this]({{ srv.cpp_type }}::Request::SharedPtr req, {{ srv.cpp_type }}::Response::SharedPtr res) {
       this->{{ srv.callback }}(req, res);
-    }{% if srv.callback_group %},
+    }{% endif %}{% if srv.callback_group %},
 #if RCLCPP_VERSION_GTE(28, 0, 0)
     rclcpp::ServicesQoS(),
 #else

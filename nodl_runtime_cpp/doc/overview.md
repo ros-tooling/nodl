@@ -2,7 +2,8 @@
 
 `nodl_runtime_cpp` is a header-only package providing shared utilities for C++ nodes, especially those that `nodl_generator_cpp` generates.
 
-It currently provides a wrapper class for `rclcpp_lifecycle::LifecycleNode` to enable a reusable pattern for consistently managing the state and behavior of endpoint entities.
+It currently provides a wrapper class for `rclcpp_lifecycle::LifecycleNode` to enable a reusable pattern for consistently managing the state and behavior of endpoint entities,
+and a `Responder` that answers a service request after its callback returns.
 
 ```xml
 <depend>nodl_runtime_cpp</depend>
@@ -156,3 +157,55 @@ A subscription that exists while the node is inactive receives messages, and a `
 Those messages run the callbacks of a node that is not active, even though a lifecycle node is expected to do no work until it activates.
 Creating the subscription on activation delivers them after the node is active, and leaves them unconsumed until then.
 It also removes the subscription from the graph while the node is inactive.
+
+## Responder
+
+A `nodl_runtime_cpp::Responder<ServiceT>` is a copyable handle that sends the response to one service request, from any thread and after the service callback returned.
+It lets a service handler start a call to another service and return, so no executor thread waits for the reply.
+`nodl_generator_cpp` passes one to the handler of each service listed in `codegen.cpp.deferred_service_servers`.
+The guide [Calling services without blocking](https://nodl.readthedocs.io/en/latest/calling-services-without-blocking.html) shows it in a node.
+
+```cpp
+#include "nodl_runtime_cpp/responder.hpp"
+```
+
+A node that creates the service itself builds the handle in the `(service, request_header, request)` form of the rclcpp service callback:
+
+```cpp
+create_service<Srv>(
+  "name",
+  [this](std::shared_ptr<rclcpp::Service<Srv>> service, std::shared_ptr<rmw_request_id_t> header, Srv::Request::SharedPtr request) {
+    nodl_runtime_cpp::Responder<Srv> responder(service, *header, get_logger());
+    // Keep a copy of `responder` in the callback of a client call, and send the response there.
+  });
+```
+
+A `Responder` follows these rules:
+
+- Copies share one state, so a copy can go into a client callback, which rclcpp stores in a `std::function`.
+- `send_response(response)` sends once across all copies and is safe from any thread.
+  A second call throws `std::logic_error`.
+- It holds the service weakly, so it never keeps a deactivated service alive.
+  A `send_response` after the service is gone drops the response and logs a warning that names the service.
+- When the last copy is destroyed without a response, it logs a warning that names the service.
+- `send_response` can block the calling thread until the reader of the caller is matched, up to about 100 ms with Cyclone DDS and `max_blocking_time` with Fast DDS.
+  Send from a callback group that tolerates a short stall.
+
+A lifecycle node that creates the service itself closes its handles with `closed_after_now()` of `nodl_runtime_cpp::LifecycleNode`:
+
+```cpp
+Responder<Srv>(service, *header, get_logger(), closed_after_now());
+```
+
+A closed handle drops its response with the same warning as a handle whose service is gone, even while the executor still holds the service.
+`nodl_generator_cpp` passes it for every deferred service of a lifecycle node.
+A response that races a `deactivate()` on another thread may still be sent, which is safe because the handle keeps the service alive during the send.
+
+The warnings read `Dropped the response of service '<resolved name>', the service no longer exists` and `Dropped the request of service '<resolved name>', no response was sent`.
+For a lifecycle node, a deferred service follows these rules:
+
+- A request that is pending when the node deactivates gets no response, and its caller sees a timeout.
+- The node logs one warning for that request, naming the service, when its handler answers or gives up, and keeps running.
+- `handle_deactivate` runs while the service still exists, so a node that tracks its pending requests can answer them there.
+- A client stays usable for a call made while the node was active, so a backend reply that arrives after deactivation still reaches its callback.
+- After reactivation the service answers new requests as before.
