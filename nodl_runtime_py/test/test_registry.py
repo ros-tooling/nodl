@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the activation registry of LifecycleNode and of Managed."""
 
+import os
 import threading
 import time
 import uuid
@@ -458,6 +459,14 @@ class Spinner:
         assert self.error is None
 
 
+@pytest.mark.skipif(
+    os.environ.get('ROS_DISTRO') == 'humble',
+    reason=(
+        "Humble's Executor._take_subscription does not handle InvalidHandle, "
+        'so destroying a subscription that a multi-threaded executor has already scheduled kills the spinner. '
+        'Fixed in later rclpy releases. See the registry threading notes in doc/overview.md.'
+    ),
+)
 def test_deactivation_under_a_multithreaded_executor_with_a_reentrant_callback_group(rclpy_context):
     """Transitions requested over the service run on one executor thread while others run subscription callbacks.
 

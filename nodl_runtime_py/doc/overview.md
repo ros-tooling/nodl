@@ -80,7 +80,8 @@ Slots follow these rules:
 - Call `super().__init__()` before constructing a `Managed` or calling `add_activation_slot`, which raise `AttributeError` before it.
 
 `destroy` should be the `destroy_*` method of the node, for example `destroy_subscription`, which `rclpy` defers while an executor holds the entity.
-That `rclpy` behavior is verified on Jazzy only.
+That `rclpy` behavior is verified on Jazzy.
+Humble has a defect in this area, described under the threading notes below.
 
 A `Managed` does not expose its endpoint, because an incoming endpoint reaches the node through its callback.
 Pass the callback to `create`, as the example does with `create_subscription`.
@@ -91,6 +92,13 @@ callbacks in the default callback group, and the hooks.
 A timer that `handle_activate` creates is destroyed only if `handle_deactivate` destroys it, because the registry does not.
 Transitions requested through the lifecycle services are serialized with callbacks in the default callback group, which is mutually exclusive.
 A callback in another callback group, such as a reentrant one, may run on another executor thread while a transition destroys its endpoint, and one that already started may finish after the transition returns.
+On Humble, destroying an endpoint that a multi-threaded executor has already scheduled can stop the executor.
+`rclpy` Humble takes the message, request or response of a subscription, service server or client, and the call of a timer, without handling `InvalidHandle`, so the exception escapes `spin` and the transition never completes.
+Jazzy and later releases catch it in the same places, and the timer take there as well, so this is an `rclpy` Humble defect.
+It occurs only with a multi-threaded executor and an endpoint that is not in the callback group of the lifecycle services, such as one in a reentrant group.
+It cannot occur with a `SingleThreadedExecutor`, or with endpoints in the same mutually exclusive callback group as the lifecycle services, because the group refuses to start another callback while the transition runs.
+The test of this case in `test_registry.py` is skipped on Humble.
+
 A transition that another thread requests by calling `trigger_activate()` or `trigger_deactivate()` directly is not serialized with the callbacks, and the endpoint is destroyed while a callback may use it.
 
 Creating endpoints on activation has these costs:
