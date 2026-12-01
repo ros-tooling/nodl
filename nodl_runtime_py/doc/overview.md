@@ -123,6 +123,7 @@ The lifecycle rule for a service server follows:
 - After reactivation the service answers new requests as before.
 
 A synchronous handler sends its response in the same step as the handler, so it never answers after deactivation.
+The guide [Calling services without blocking](https://nodl.readthedocs.io/en/latest/calling-services-without-blocking.html) shows an `async def` handler that awaits a client.
 
 ### Outgoing entities handed out while active
 

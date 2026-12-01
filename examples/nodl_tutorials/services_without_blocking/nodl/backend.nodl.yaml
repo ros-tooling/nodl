@@ -1,0 +1,8 @@
+---
+nodl_version: 2
+description: A node that adds two integers for any caller.
+include:
+  - ref: nodl://nodl_common_interfaces/node
+service_servers:
+  - name: /backend/add_two_ints
+    type: example_interfaces/srv/AddTwoInts
