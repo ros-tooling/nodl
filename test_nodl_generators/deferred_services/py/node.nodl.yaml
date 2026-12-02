@@ -1,0 +1,18 @@
+---
+nodl_version: 2
+include:
+  - ref: nodl://nodl_common_interfaces/lifecycle_node
+codegen:
+  python:
+    role: NODE
+    callback_groups:
+      calls:
+        type: REENTRANT
+        service_servers: [~/add_two_ints]
+        service_clients: [/backend/add_two_ints]
+service_servers:
+  - name: ~/add_two_ints
+    type: example_interfaces/srv/AddTwoInts
+service_clients:
+  - name: /backend/add_two_ints
+    type: example_interfaces/srv/AddTwoInts
