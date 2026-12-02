@@ -93,6 +93,11 @@ if(BUILD_TESTING)
   ament_add_gtest(test_cpp_lifecycle lifecycle/cpp/test_node.cpp TIMEOUT 60)
   target_link_libraries(test_cpp_lifecycle cpp_lifecycle_node_base)
 
+  # Runs the generated lifecycle node whose service answers after its callback returns.
+  nodl_generate_cpp(deferred_services_base STATIC NO_INDEX deferred_services/cpp/node.nodl.yaml)
+  ament_add_gtest(test_cpp_deferred_services deferred_services/cpp/test_node.cpp TIMEOUT 60)
+  target_link_libraries(test_cpp_deferred_services deferred_services_base)
+
   # These tests read the install manifests in the build directory, so files left by earlier builds in the install prefix do not matter.
   # Checks which fixtures are installed and exported.
   ament_add_pytest_test(test_install_space test_install_space.py

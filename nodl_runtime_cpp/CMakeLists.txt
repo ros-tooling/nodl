@@ -35,6 +35,9 @@ if(BUILD_TESTING)
     std_msgs::std_msgs
   )
 
+  ament_add_gtest(test_responder test/test_responder.cpp TIMEOUT 60)
+  target_link_libraries(test_responder ${PROJECT_NAME} std_srvs::std_srvs)
+
   ament_add_gtest(test_gated test/test_gated.cpp TIMEOUT 60)
   target_link_libraries(test_gated ${PROJECT_NAME})
 

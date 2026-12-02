@@ -43,6 +43,16 @@ The backend serves `/backend/add_two_ints`:
 The frontend serves `~/add_two_ints` and has a client of the backend service:
 
 ::::{tabs}
+:::{group-tab} C++
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/nodl/frontend.nodl.yaml
+:language: yaml
+```
+
+The C++ executables are `backend_cpp` and `frontend_cpp`, which run the nodes `backend` and `frontend`, so the frontend serves `/frontend/add_two_ints`.
+`codegen.cpp.deferred_service_servers` lists the service servers whose handler answers later.
+The generated handler of a listed service receives a `nodl_runtime_cpp::Responder` instead of a response, and an unlisted service keeps the `(request, response)` signature.
+:::
 :::{group-tab} Python
 
 ```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/nodl/frontend.nodl.yaml
@@ -57,6 +67,35 @@ The `codegen.python.callback_groups` block puts the service and the client in on
 ## Implementation
 
 ::::{tabs}
+:::{group-tab} C++
+Start the call to the backend and return, and send the response from the callback of the call.
+The `Responder` carries the request to answer, and the client callback keeps a copy of it:
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/cpp/frontend.hpp
+:language: cpp
+:start-at: // The callback returns at once
+:end-before: private:
+```
+
+A timer or a subscription callback chains a call the same way, and handles the reply in the callback of the call:
+
+```{literalinclude} ../../examples/nodl_tutorials/services_without_blocking/cpp/frontend.hpp
+:language: cpp
+:start-at: // A timer chains a call
+:end-before: nodl_runtime_cpp::Managed<rclcpp::TimerBase>
+```
+
+A `Responder` is a copyable handle, and its copies share one state:
+
+- `send_response` sends once across all copies, from any thread. A second call throws `std::logic_error`.
+- It holds the service weakly, so it does not keep a deactivated service alive.
+  A response sent after the service is gone is dropped with a warning, such as `Dropped the response of service '/frontend/add_two_ints', the service no longer exists`.
+- When the last copy is destroyed without a response, it logs a warning that names the service, such as `Dropped the request of service '/frontend/add_two_ints', no response was sent`.
+- A send can block the calling thread until the caller's reader matches, up to about 100 ms with Cyclone DDS and `max_blocking_time` with Fast DDS.
+
+The client of a lifecycle node is a `Gated` member, and `cli_<name>_.get()` is null while the node is inactive.
+A handler that finds it null returns, and the `Responder` it drops logs `Dropped the request of service '/frontend/add_two_ints', no response was sent` instead of the warning above.
+:::
 :::{group-tab} Python
 Define the service handler as `async def` and `await` the future that `call_async` returns.
 The executor runs other callbacks while the handler is suspended, and sends the response when the handler returns:
@@ -87,6 +126,6 @@ The runtime drops that response and logs the warning described above, so the nod
 
 ## Example
 
-The package registers the nodes and a test that runs the frontend on a single-threaded executor:
-it checks that the handler and the timer get the backend's answer, and that a request pending at deactivation gets no response while the node keeps running and answers again after reactivation.
+The package registers the nodes and tests that run the frontend on a single-threaded executor:
+they check that the handler and the timer get the backend's answer.
 The package README lists the commands.

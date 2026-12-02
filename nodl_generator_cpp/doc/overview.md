@@ -317,7 +317,7 @@ The generated class uses visibility to separate concerns:
 | **Protected** | Parameter listener & snapshot accessor | `param_listener_`, `params()` | Subclass reads the current parameters. |
 | **Private** | Parameter snapshot | `params_`, `params_mutex_` | Wiring only, read through `params()`. |
 | **Protected, pure-virtual** | Subscription callbacks | `on_<name>(msg)` | Subclass implements business logic. |
-| **Protected, pure-virtual** | Service server callbacks | `on_<name>(request, response)` | Subclass implements business logic. |
+| **Protected, pure-virtual** | Service server callbacks | `on_<name>(request, response)`, or `on_<name>(request, responder)` for a deferred service | Subclass implements business logic. |
 | **Protected, pure-virtual** | Action server callbacks | `on_<name>_goal()`, `on_<name>_cancel()`, `on_<name>_accepted()` | Subclass implements business logic. |
 | **Private** | Subscription handles | `sub_<name>_` | Wiring only — subclass has no reason to touch these. |
 | **Private** | Service server handles | `srv_<name>_` | Wiring only. |
@@ -342,7 +342,7 @@ A NoDL document can carry a `codegen.cpp` field describing how it takes part in 
 |---|---|---|---|
 | `BASE_CLASS` | Included documents | `class`, `header` (both required), `publisher_type` and `lifecycle` (optional) | The document is implemented by a C++ base class that the generated class inherits from. |
 | `NO_GENERATE` | Included documents | none | The document has an existing implementation but does not provide the generated class's base. |
-| `NODE` | The root document | `namespace`, `callback_groups` (optional) | The document is the one being generated. |
+| `NODE` | The root document | `namespace`, `callback_groups`, `deferred_service_servers` (optional) | The document is the one being generated. |
 
 The schema for this field is defined in {repo}`nodl_generator_cpp/nodl_generator_cpp/schemas/codegen_cpp.schema.yaml`
 and validated by `nodl_generator_cpp`, not `nodl_schema`.
@@ -511,6 +511,35 @@ On the tested Lyrical and Rolling versions, repeated invocations of one subscrip
 Generated lifecycle nodes reuse the configured groups when recreating managed subscriptions and services on activation.
 `handle_parameter_update` does not run in a configured group, because it runs on the thread that sets the parameter.
 That is usually a parameter service call, which the node's default group serves.
+
+### Deferred service responses
+
+List service servers under `codegen.cpp.deferred_service_servers` in the root node document to answer their requests after the callback returns.
+Names match the declarations exactly, as in `callback_groups`, and a name that is not a service server of the document is an error.
+
+```yaml
+codegen:
+  cpp:
+    role: NODE
+    deferred_service_servers: [~/add_two_ints]
+```
+
+The generated callback of a listed service takes a `nodl_runtime_cpp::Responder` instead of a response:
+
+```cpp
+virtual void on_add_two_ints(
+  example_interfaces::srv::AddTwoInts::Request::SharedPtr request,
+  nodl_runtime_cpp::Responder<example_interfaces::srv::AddTwoInts> responder) = 0;
+```
+
+An unlisted service keeps the `(request, response)` signature.
+A non-empty list adds `nodl_runtime_cpp` to the dependencies of the generated library.
+The `nodl_runtime_cpp` overview describes the `Responder`, and the guide [Calling services without blocking](https://nodl.readthedocs.io/en/latest/calling-services-without-blocking.html) has an example.
+In a lifecycle node, a request that is pending when the node deactivates gets no response, and its caller sees a timeout.
+The node logs one warning for that request, naming the service, when its handler answers or gives up, and keeps running.
+`handle_deactivate` runs while the service still exists, so a node that tracks its pending requests can answer them there.
+A client stays usable for a call made while the node was active, so a backend reply that arrives after deactivation still reaches its callback.
+After reactivation the service answers new requests as before.
 
 ### Walking the include tree
 

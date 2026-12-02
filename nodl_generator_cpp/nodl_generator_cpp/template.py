@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Open Source Robotics Foundation, Inc.
 # SPDX-License-Identifier: Apache-2.0
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import jinja2
 
@@ -60,6 +60,7 @@ def _build_template_context(
     lifecycle: bool = False,
     callback_groups: CallbackGroups | None = None,
     callback_group_types: Mapping[str, str] | None = None,
+    deferred_service_servers: Sequence[str] = (),
 ) -> dict:
     """Build the flat context dict consumed by the Jinja2 templates.
 
@@ -90,6 +91,8 @@ def _build_template_context(
         + [e.type for e in action_servers]
         + [e.type for e in action_clients]
     )
+    if deferred_service_servers:
+        headers.add('nodl_runtime_cpp/responder.hpp')
     for ros_type in type_sources:
         headers.add(ros_type_to_header(ros_type))
 
@@ -133,6 +136,7 @@ def _build_template_context(
                 'member': f'srv_{to_member_name(e.name)}_',
                 'callback': f'on_{to_member_name(e.name)}',
                 'callback_group': assignments.get('service_servers', {}).get(e.name),
+                'deferred': e.name in deferred_service_servers,
             }
             for e in service_servers
         ],
@@ -196,6 +200,7 @@ def render_templates(
     lifecycle: bool = False,
     callback_groups: CallbackGroups | None = None,
     callback_group_types: Mapping[str, str] | None = None,
+    deferred_service_servers: Sequence[str] = (),
 ) -> list[GeneratedFile]:
     """Render C++ header and source files from pre-filtered entities.
 
@@ -212,6 +217,8 @@ def render_templates(
     that the constructor initializes, so it is handed out only while the node is active.
     *callback_groups* maps each group name to its endpoint names by category,
     and *callback_group_types* maps each group name to its ``MUTUALLY_EXCLUSIVE`` or ``REENTRANT`` type.
+    A service server in *deferred_service_servers* binds its callback to a ``nodl_runtime_cpp::Responder`` instead of a response,
+    and in a lifecycle node its responders are closed when the node deactivates.
     """
     ctx = _build_template_context(
         target_name,
@@ -230,6 +237,7 @@ def render_templates(
         lifecycle=lifecycle,
         callback_groups=callback_groups,
         callback_group_types=callback_group_types,
+        deferred_service_servers=deferred_service_servers,
     )
 
     env = _get_env()

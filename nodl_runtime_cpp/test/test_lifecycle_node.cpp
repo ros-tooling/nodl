@@ -277,6 +277,8 @@ public:
   /// Registers a slot while a hook runs, to show that late registration throws.
   bool register_in_activate = false;
   bool late_registration_threw = false;
+  /// Runs at the start of `handle_deactivate`.
+  std::function<void()> on_deactivate_hook;
   /// What each hook returns or does, by hook name without the `handle_` prefix.
   std::map<std::string, Outcome> outcomes;
   std::shared_ptr<std::vector<std::string>> log;
@@ -301,6 +303,9 @@ protected:
 
   CallbackReturn handle_deactivate(const rclcpp_lifecycle::State &) override
   {
+    if (on_deactivate_hook) {
+      on_deactivate_hook();
+    }
     return record("deactivate");
   }
 
@@ -480,6 +485,68 @@ TEST_F(ActivationRegistry, ShutdownFromActiveRunsTheDeactivateHookThenDestroysTh
   EXPECT_EQ(node_->shutdown().id(), State::PRIMARY_STATE_FINALIZED);
 
   EXPECT_EQ(*node_->log, (Log{"hook deactivate", "destroy c", "destroy b", "destroy a", "hook shutdown"}));
+}
+
+TEST_F(ActivationRegistry, ClosedAfterNowIsOpenWhileActive)
+{
+  node_->configure();
+  node_->activate();
+
+  EXPECT_FALSE(node_->closed_after_now()());
+}
+
+TEST_F(ActivationRegistry, ClosedAfterNowIsOpenInTheDeactivateHookAndClosedInTheSlotDestroys)
+{
+  std::function<bool()> closed;
+  bool open_in_hook = false;
+  bool closed_in_destroy = false;
+  node_->add_activation_slot([] {}, [&] { closed_in_destroy = closed(); });
+  node_->configure();
+  node_->activate();
+  closed = node_->closed_after_now();
+  node_->on_deactivate_hook = [&] { open_in_hook = !closed(); };
+
+  node_->deactivate();
+
+  EXPECT_TRUE(open_in_hook);
+  EXPECT_TRUE(closed_in_destroy);
+  EXPECT_TRUE(closed());
+}
+
+TEST_F(ActivationRegistry, ClosedAfterNowFromBeforeReactivationStaysClosed)
+{
+  node_->configure();
+  node_->activate();
+  const auto first = node_->closed_after_now();
+  node_->deactivate();
+
+  node_->activate();
+
+  EXPECT_TRUE(first());
+  EXPECT_FALSE(node_->closed_after_now()());
+}
+
+TEST_F(ActivationRegistry, ClosedAfterNowClosesOnShutdownFromActive)
+{
+  node_->configure();
+  node_->activate();
+  const auto closed = node_->closed_after_now();
+
+  node_->shutdown();
+
+  EXPECT_TRUE(closed());
+}
+
+TEST_F(ActivationRegistry, ClosedAfterNowStaysOpenWhenTheDeactivateHookVetoes)
+{
+  node_->outcomes["deactivate"] = Outcome::FAILURE;
+  node_->configure();
+  node_->activate();
+  const auto closed = node_->closed_after_now();
+
+  node_->deactivate();
+
+  EXPECT_FALSE(closed());
 }
 
 TEST_F(ActivationRegistry, ShutdownFromActiveContinuesWhenTheDeactivateHookFails)

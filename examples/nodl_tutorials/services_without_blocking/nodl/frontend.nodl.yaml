@@ -4,6 +4,9 @@ description: A lifecycle node that answers each request with the result of a cal
 include:
   - ref: nodl://nodl_common_interfaces/lifecycle_node
 codegen:
+  cpp:
+    role: NODE
+    deferred_service_servers: [~/add_two_ints]
   python:
     role: NODE
     callback_groups:

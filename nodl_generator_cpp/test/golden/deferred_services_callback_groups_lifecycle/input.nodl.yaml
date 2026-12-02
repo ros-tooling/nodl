@@ -1,0 +1,20 @@
+---
+# Tests a deferred service server in a callback group, in a lifecycle node.
+
+nodl_version: 2
+
+include:
+  - ref: test://runtime_lifecycle_node
+
+codegen:
+  cpp:
+    role: NODE
+    callback_groups:
+      replies:
+        type: REENTRANT
+        service_servers: [slow]
+    deferred_service_servers: [slow]
+
+service_servers:
+  - name: slow
+    type: std_srvs/srv/Trigger
