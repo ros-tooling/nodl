@@ -376,6 +376,7 @@ codegen:
 A generated node with a `lifecycle: true` base creates its subscriptions and service servers when the node activates and destroys them when it deactivates.
 Each `sub_<name>` and `srv_<name>` member is a `nodl_runtime_py.managed.Managed`, which `__init__` constructs with the same type, name, QoS and `on_<name>` callback as a node that is not a lifecycle node.
 Its destroy function is `destroy_subscription` for a subscription and `destroy_service` for a service server.
+Destroying a service server drops the response of an `async def` handler that answers after deactivation, with a warning.
 The member only holds the endpoint, so use `on_<name>` to handle messages and requests.
 Subscriptions are created in the order they appear in the NoDL document, then service servers in theirs, ahead of the members of an authored subclass.
 
@@ -391,6 +392,18 @@ if (client := self.cli_trigger.get()) is not None:
 Because the client exists from construction, it is discoverable and matches its server while the node is inactive.
 A call made from `handle_activate` right after startup can still precede that discovery, so wait for the server with `client.wait_for_service()` (`client.wait_for_server()` for an action client) first, or call from a timer or a callback that runs later.
 Every `Gated` member registers an activation slot, so service clients are registered in document order, then action clients, after the subscriptions and service servers.
+
+A service handler of a lifecycle node can be an `async def` that awaits a client call, so it answers later without blocking an executor thread.
+The lifecycle rule for a service server follows:
+
+- A request that is pending when the node deactivates gets no response, and its caller sees a timeout.
+- The node logs one warning for that request, naming the service, when its handler answers or gives up, and keeps running.
+- `handle_deactivate` runs while the service still exists, so a node that tracks its pending requests can answer them there.
+- A client stays usable for a call made while the node was active, so a backend reply that arrives after deactivation still reaches its callback.
+- After reactivation the service answers new requests as before.
+
+A handler holds its callback group until it returns, so a service whose handler awaits a client and that client go in one reentrant group, or in groups that do not contain each other's entities.
+The guide [Calling services without blocking](https://nodl.readthedocs.io/en/latest/calling-services-without-blocking.html) has the full rules and an example.
 
 The class named by `class` must be or derive from `nodl_runtime_py.lifecycle.LifecycleNode`, as the node in `nodl://nodl_common_interfaces/lifecycle_node` is.
 Otherwise constructing the generated node raises `AttributeError`.

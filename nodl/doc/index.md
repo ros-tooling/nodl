@@ -36,6 +36,7 @@ tutorials/dummy-robot
 
 documenting
 migrating-lifecycle-nodes
+calling-services-without-blocking
 ```
 
 ```{toctree}

@@ -289,7 +289,9 @@ def test_lifecycle_base_declares_subscriptions_and_service_servers_as_managed(tm
     assert 'self.srv_trigger = Managed(' in module
     assert 'lambda: self.create_service(' in module
     assert 'self.on_trigger,' in module
-    assert module.count('self.destroy_service,') == 1
+    assert 'from nodl_runtime_py._service import destroy_service' in module
+    assert module.count('lambda service: destroy_service(self, service),') == 1
+    assert 'self.destroy_service' not in module
     assert 'self.srv_trigger = self.create_service(' not in module
     assert module.index('self.sub_latched = ') < module.index('self.srv_trigger = ')
     compile(module, 'lifecycle_node_base.py', 'exec')

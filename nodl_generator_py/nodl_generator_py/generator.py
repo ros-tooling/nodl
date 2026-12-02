@@ -287,6 +287,8 @@ def _render_python(
         imports.add('import abc')
     if base.lifecycle and (subscriptions or service_servers):
         imports.add('from nodl_runtime_py.managed import Managed')
+    if base.lifecycle and service_servers:
+        imports.add('from nodl_runtime_py._service import destroy_service')
     if base.lifecycle and (service_clients or action_clients):
         imports.add('from nodl_runtime_py.gated import Gated')
     if action_servers or action_clients:
