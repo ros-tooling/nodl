@@ -132,6 +132,9 @@ if(BUILD_TESTING)
   add_python_fixture(kitchen_sink kitchen_sink_node_base)
   add_python_fixture(lifecycle lifecycle_node_base)
 
+  # Runs the generated lifecycle node whose service handler answers after the node deactivates.
+  add_python_fixture(deferred_services deferred_services_node_base NO_INDEX)
+
   # The generated modules share a package name, so the test loads each from its file.
   foreach(variant defaults shared separate reentrant lifecycle)
     nodl_generate_py(py_callback_${variant}_base
