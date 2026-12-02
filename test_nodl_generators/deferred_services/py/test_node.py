@@ -18,11 +18,24 @@ TIMEOUT_S = 10
 DROPPED = "Dropped the response of service '/deferred_services_node/add_two_ints', the service no longer exists"
 
 
+class Warnings:
+    """Stands in for the logger of a node and records its warnings."""
+
+    def __init__(self):
+        self.messages = []
+
+    def warning(self, message):
+        self.messages.append(message)
+
+
 @pytest.fixture
 def rig():
     rclpy.init()
     executor = SingleThreadedExecutor()
     node = DeferredServicesNode()
+    # The runtime logs the warning through the logger of the node.
+    warnings = Warnings()
+    node.get_logger = lambda: warnings
     # The backend holds each request until the test resolves the gate.
     backend = rclpy.create_node('backend')
     gate = Future()
@@ -56,7 +69,7 @@ def rig():
         return client.call_async(AddTwoInts.Request(a=a, b=b))
 
     try:
-        yield node, gate, requests, spin_until, call
+        yield node, warnings, gate, requests, spin_until, call
     finally:
         executor.shutdown()
         for each in nodes:
@@ -65,18 +78,18 @@ def rig():
 
 
 def test_a_request_pending_at_deactivation_gets_no_response_and_the_service_answers_again(rig):
-    node, gate, requests, spin_until, call = rig
+    node, warnings, gate, requests, spin_until, call = rig
     future = call(2, 3)
     assert spin_until(lambda: requests)
     assert SUCCESS == node.trigger_deactivate()
 
     gate.set_result(None)
-    assert spin_until(lambda: node.warnings.messages)
+    assert spin_until(lambda: warnings.messages)
     assert not spin_until(future.done, timeout_s=1.0)
-    assert [DROPPED] == node.warnings.messages
+    assert [DROPPED] == warnings.messages
 
     assert SUCCESS == node.trigger_activate()
     future = call(4, 5)
     assert spin_until(future.done)
     assert 9 == future.result().sum
-    assert [DROPPED] == node.warnings.messages
+    assert [DROPPED] == warnings.messages
