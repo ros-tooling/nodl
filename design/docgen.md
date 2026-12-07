@@ -119,8 +119,6 @@ Rough edges the directive works around, better fixed where they live:
 
 - A `DocumentTree` records the refs it resolved but not the paths it resolved them to,
   so `directives.py`'s `include_paths()` resolves every ref a second time to collect the build dependencies.
-- The pydantic `Validation` model forbids the namespace-qualified custom validators the JSON schema allows,
-  so a parameter using one passes schema validation and then fails to load.
 - `load_nodl_with_doc_tree` merges the tree and `summarize_tree` merges it again,
   so the directive asks for a merged document and throws it away.
 
