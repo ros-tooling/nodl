@@ -11,7 +11,7 @@ import yaml
 from jsonschema import ValidationError
 
 from nodl_schema import dump_nodl, load_schema, parse_nodl, validate
-from nodl_schema.models import NodlDocument
+from nodl_schema.models import NodlDocument, Validation
 from nodl_schema.parameters import _VALIDATORS
 
 _MIN_QOS = {'history': 'SYSTEM_DEFAULT', 'reliability': 'SYSTEM_DEFAULT'}
@@ -705,6 +705,31 @@ def test_parse_nodl_preserves_parameter_numeric_value_types():
     assert type(parameters['integer_threshold']['validation']['gt<>']) is int
     assert all(type(value) is int for value in parameters['integer_samples']['default_value'])
     assert [type(value) for value in parameters['integer_samples']['validation']['element_bounds<>']] == [int, int]
+
+
+def test_parse_nodl_keeps_custom_validators():
+    doc = parse_nodl(
+        """
+        nodl_version: 2
+        parameters:
+          gain:
+            type: double
+            default_value: 1.0
+            validation:
+              bounds<>: [0.0, 10.0]
+              my_ns::positive: []
+        """
+    )
+
+    assert doc.parameters is not None
+    validation = json.loads(doc.parameters['gain'].json(by_alias=True, exclude_none=True))['validation']
+    assert validation == {'bounds<>': [0.0, 10.0], 'my_ns::positive': []}
+
+
+@pytest.mark.parametrize('name', ['positive', 'my_ns::', 'bound<>'])
+def test_validation_model_rejects_names_that_are_neither_built_in_nor_custom_validators(name):
+    with pytest.raises(ValueError, match='unknown validators'):
+        Validation.parse_obj({name: []})
 
 
 def test_load_nodl_invalid_raises():
