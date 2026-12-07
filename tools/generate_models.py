@@ -21,12 +21,16 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
+
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # nodl_schema
 NODL_SCHEMA = REPO_ROOT / 'nodl_schema' / 'nodl_schema' / 'schemas' / 'nodl.schema.yaml'
 NODL_OUTPUT = REPO_ROOT / 'nodl_schema' / 'nodl_schema' / 'models.py'
+PARAMETER_SCHEMA = REPO_ROOT / 'nodl_schema' / 'nodl_schema' / 'schemas' / 'parameter.schema.yaml'
 
 # nodl_generator_cpp
 CODEGEN_CPP_SCHEMA = REPO_ROOT / 'nodl_generator_cpp' / 'nodl_generator_cpp' / 'schemas' / 'codegen_cpp.schema.yaml'
@@ -123,12 +127,48 @@ def _strip_orphan_root_classes(source: str) -> str:
             return source
 
 
+def _allow_custom_validators(source: str) -> str:
+    """Let ``Validation`` hold the custom validators that the schema allows with ``patternProperties``.
+
+    datamodel-codegen ignores ``patternProperties`` next to ``properties``,
+    so with ``additionalProperties: false`` the model forbids every custom validator.
+    Allow extra fields on ``Validation`` instead, and reject the names that no pattern matches, as the schema does.
+    """
+    schema = yaml.safe_load(PARAMETER_SCHEMA.read_text(encoding='utf-8'))
+    patterns = tuple(schema['definitions']['validation']['patternProperties'])
+    start = source.index('\nclass Validation(BaseModel):\n')
+    forbid = '    class Config:\n        extra = Extra.forbid\n'
+    at = source.index(forbid, start)
+    assert at < source.index('\nclass ', start + 1), 'Validation has no Config forbidding extra fields'
+    allow = (
+        '    class Config:\n'
+        '        extra = Extra.allow\n'
+        '\n'
+        '    @root_validator(pre=True)\n'
+        '    def _reject_unknown_validators(cls, values: dict[str, Any]) -> dict[str, Any]:\n'
+        f'        patterns = {patterns!r}\n'
+        '        known = {field.alias for field in cls.__fields__.values()}\n'
+        '        unknown = sorted(\n'
+        '            name for name in values if name not in known and not any(re.search(p, name) for p in patterns)\n'
+        '        )\n'
+        '        if unknown:\n'
+        "            raise ValueError(f'unknown validators {unknown}, custom validators need a namespace-qualified name')\n"
+        '        return values\n'
+    )
+    source = source[:at] + allow + source[at + len(forbid) :]
+    source = source.replace('\nfrom enum import Enum\n', '\nimport re\nfrom enum import Enum\n', 1)
+    return _PYDANTIC_IMPORT_LINE.sub(
+        lambda match: f'from pydantic import {match.group(1)}, root_validator', source, count=1
+    )
+
+
 def _generate(
     schema: Path,
     output: Path,
     class_name: str,
     *,
     strict_types: tuple[str, ...] = (),
+    postprocess: Callable[[str], str] | None = None,
 ) -> int:
     """Run datamodel-codegen for a single schema → models file."""
     cmd = [
@@ -157,6 +197,8 @@ def _generate(
         return result.returncode
     text = output.read_text(encoding='utf-8')
     text = _strip_orphan_root_classes(text)
+    if postprocess is not None:
+        text = postprocess(text)
     text = _rewrite_pydantic_import(text)
     output.write_text(_copyright_header() + text)
     subprocess.run(['ruff', 'format', *_RUFF_CONFIG_ARGS, str(output)], check=True)
@@ -165,7 +207,13 @@ def _generate(
 
 
 def main() -> int:
-    rc = _generate(NODL_SCHEMA, NODL_OUTPUT, 'NodlDocument', strict_types=('int', 'float'))
+    rc = _generate(
+        NODL_SCHEMA,
+        NODL_OUTPUT,
+        'NodlDocument',
+        strict_types=('int', 'float'),
+        postprocess=_allow_custom_validators,
+    )
     if rc != 0:
         return rc
     rc = _generate(CODEGEN_CPP_SCHEMA, CODEGEN_CPP_OUTPUT, 'CodegenCpp')
