@@ -196,6 +196,25 @@ def test_generate_parameter_yaml_preserves_integer_validation_values():
     assert [type(value) for value in parameter['validation']['bounds<>']] == [int, int]
 
 
+def test_generate_parameter_yaml_keeps_custom_validators():
+    doc = parse_nodl(
+        """
+        nodl_version: 2
+        parameters:
+          gain:
+            type: double
+            default_value: 1.0
+            validation:
+              my_ns::positive: []
+        """
+    )
+
+    parameters_yaml = generate_parameter_yaml(doc, 'test_node_base')
+    assert parameters_yaml is not None
+
+    assert yaml.safe_load(parameters_yaml)['test_node']['gain']['validation'] == {'my_ns::positive': []}
+
+
 def test_render_python_rejects_unresolved_includes():
     doc = NodlDocument(include=[Reference(ref='nodl://example/base')])
 
