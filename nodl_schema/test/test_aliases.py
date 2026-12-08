@@ -25,7 +25,7 @@ def test_alias_round_trip(kind, alias):
     assert diff(doc, NodlDocument.parse_obj(data), node_fqn='/test') == []
 
 
-@pytest.mark.parametrize('alias', ['', 'Upper', '_private', '1st', 'a-b', 'a/b', 'a b', None, 123])
+@pytest.mark.parametrize('alias', ['', 'Upper', '_private', '1st', 'a-b', 'a/b', 'a b', 'short\n', None, 123])
 def test_invalid_alias(alias):
     with pytest.raises(ValidationError):
         validate({

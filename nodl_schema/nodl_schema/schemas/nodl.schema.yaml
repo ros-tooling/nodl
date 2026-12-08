@@ -206,7 +206,8 @@ definitions:
     description: |
       Short name used for generated members and callbacks, preserving their type prefixes.
       Does not change the ROS endpoint name.
-    pattern: ^[a-z][a-zA-Z0-9_]*$
+    # Require absolute end of input. A dollar anchor can match before a final newline.
+    pattern: ^[a-z][a-zA-Z0-9_]*(?![\s\S])
 
   topic_endpoint:
     type: object

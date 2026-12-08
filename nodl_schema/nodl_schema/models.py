@@ -154,7 +154,7 @@ class TopicEndpoint(BaseModel):
         extra = Extra.forbid
 
     name: constr(regex=r'^[A-Za-z]$|^[/~A-Za-z][A-Za-z0-9_/]*[A-Za-z0-9_]$') = Field(..., description='Topic name.')
-    alias: Optional[constr(regex=r'^[a-z][a-zA-Z0-9_]*$')] = Field(
+    alias: Optional[constr(regex=r'^[a-z][a-zA-Z0-9_]*(?![\s\S])')] = Field(
         None,
         description='Short name used for generated members and callbacks, preserving their type prefixes.\nDoes not change the ROS endpoint name.\n',
     )
@@ -189,7 +189,7 @@ class ServiceEndpoint(BaseModel):
         extra = Extra.forbid
 
     name: constr(regex=r'^[A-Za-z]$|^[/~A-Za-z][A-Za-z0-9_/]*[A-Za-z0-9_]$') = Field(..., description='Service name.')
-    alias: Optional[constr(regex=r'^[a-z][a-zA-Z0-9_]*$')] = Field(
+    alias: Optional[constr(regex=r'^[a-z][a-zA-Z0-9_]*(?![\s\S])')] = Field(
         None,
         description='Short name used for generated members and callbacks, preserving their type prefixes.\nDoes not change the ROS endpoint name.\n',
     )
@@ -224,7 +224,7 @@ class ActionEndpoint(BaseModel):
         extra = Extra.forbid
 
     name: constr(regex=r'^[A-Za-z]$|^[/~A-Za-z][A-Za-z0-9_/]*[A-Za-z0-9_]$') = Field(..., description='Action name.')
-    alias: Optional[constr(regex=r'^[a-z][a-zA-Z0-9_]*$')] = Field(
+    alias: Optional[constr(regex=r'^[a-z][a-zA-Z0-9_]*(?![\s\S])')] = Field(
         None,
         description='Short name used for generated members and callbacks, preserving their type prefixes.\nDoes not change the ROS endpoint name.\n',
     )
