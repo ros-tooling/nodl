@@ -51,5 +51,5 @@ install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 install(TARGETS ${PROJECT_NAME} EXPORT export_${PROJECT_NAME})
 
 ament_export_targets(export_${PROJECT_NAME})
-ament_export_dependencies(lifecycle_msgs rclcpp rclcpp_action rclcpp_lifecycle)
+ament_export_dependencies(lifecycle_msgs rclcpp rclcpp_lifecycle)
 ament_package()
