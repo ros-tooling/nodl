@@ -77,7 +77,9 @@ std::vector<rosgraph_msgs::msg::Service> build_service_endpoints(
 /// constituents are *moved* out of the flat service/topic vectors (erased in
 /// place); an _action/* entity with no parent action in the graph is left flat
 /// (never discarded); missing constituents get placeholders so the Action stays
-/// well-formed.  Returns a sorted (by name, then send_goal request type) list.
+/// well-formed.  An action whose services are all missing but whose topics are
+/// present is only watched (rcl_action lists a feedback subscriber as a client):
+/// it is not folded and its topics stay flat.  Returns a sorted (by name, then send_goal request type) list.
 std::vector<rosgraph_msgs::msg::Action> fold_actions(
   const std::map<std::string, std::vector<std::string>> & action_names_and_types,
   std::vector<rosgraph_msgs::msg::Service> & service_endpoints,

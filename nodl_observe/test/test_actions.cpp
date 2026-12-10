@@ -111,6 +111,22 @@ TEST(ActionFolding, PartialActionUsesPlaceholders)
   EXPECT_TRUE(topics.empty());
 }
 
+TEST(ActionFolding, WatcherWithoutServicesStaysFlat)
+{
+  // rcl_action lists a node that only subscribes to an action's topics as its client.
+  std::vector<rosgraph_msgs::msg::Service> services;
+  NamesAndTypes topic_nat{{"/fib/_action/feedback", {"t/Feedback"}}, {"/fib/_action/status", {"t/Status"}}};
+  auto topics = build_topic_endpoints(topic_nat, {});
+
+  NamesAndTypes actions_nat{{"/fib", {"t/Action"}}};
+  const auto actions = fold_actions(actions_nat, services, topics);
+
+  EXPECT_TRUE(actions.empty());
+  ASSERT_EQ(topics.size(), 2u);
+  EXPECT_EQ(topics[0].name, "/fib/_action/feedback");
+  EXPECT_EQ(topics[1].name, "/fib/_action/status");
+}
+
 TEST(ActionFolding, ActionsSorted)
 {
   std::vector<rosgraph_msgs::msg::Service> services;
