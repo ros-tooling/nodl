@@ -256,7 +256,7 @@ def constraint_sentences(validation: Validation | None) -> tuple[str, ...]:
         for name, arguments in validation.dict(by_alias=True, exclude_unset=True).items()
     }
     known = [name for name in _CONSTRAINT_SENTENCES if name in authored]
-    # Custom, namespace-qualified validators sort by name; the schema allows them even though the model cannot hold them yet.
+    # Custom, namespace-qualified validators sort by name, after the built-in ones.
     unknown = sorted(authored.keys() - _CONSTRAINT_SENTENCES.keys())
 
     return tuple(_constraint_sentence(name, authored[name]) for name in known + unknown)

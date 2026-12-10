@@ -32,6 +32,28 @@ def test_generate_genparamlib_yaml_preserves_integer_validation_values():
     assert [type(value) for value in parameter['validation']['bounds<>']] == [int, int]
 
 
+def test_custom_validator_reaches_the_parameter_header(tmp_path):
+    doc = parse_nodl(
+        """
+        nodl_version: 2
+        parameters:
+          gain:
+            type: double
+            default_value: 1.0
+            validation:
+              my_ns::positive: []
+        """
+    )
+    assert doc.parameters is not None
+
+    generated = generate_genparamlib_yaml('test_node', doc.parameters)
+    assert yaml.safe_load(generated.content)['test_node']['gain']['validation'] == {'my_ns::positive': []}
+    yaml_file = tmp_path / generated.filename
+    yaml_file.write_text(generated.content)
+
+    assert 'my_ns::positive(param)' in generate_parameter_header(yaml_file).content
+
+
 _NAMESPACED_PARAMETERS = """
     nodl_version: 2
     parameters:

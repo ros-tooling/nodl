@@ -181,6 +181,15 @@ def test_sentences_are_ordered_canonically_not_as_authored():
     )
 
 
+def test_custom_validators_are_named_after_the_built_in_ones():
+    validation = {'my_ns::within': [1, 2], 'bounds<>': [0, 10], 'my_ns::positive': []}
+    assert _sentences(**validation) == (
+        'must be within bounds [0, 10]',
+        'custom validator my_ns::positive',
+        'custom validator my_ns::within with [1, 2]',
+    )
+
+
 # --------------------------------
 # Parameter names
 # --------------------------------

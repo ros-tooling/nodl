@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
+import re
 from enum import Enum
 from typing import Any, Optional, Union
 
 try:
-    from pydantic.v1 import BaseModel, Extra, Field, StrictFloat, StrictInt, conint, constr
+    from pydantic.v1 import BaseModel, Extra, Field, StrictFloat, StrictInt, conint, constr, root_validator
 except ImportError:
-    from pydantic import BaseModel, Extra, Field, StrictFloat, StrictInt, conint, constr
+    from pydantic import BaseModel, Extra, Field, StrictFloat, StrictInt, conint, constr, root_validator
 
 
 class ScalarType(Enum):
@@ -256,7 +257,16 @@ class Validation(BaseModel):
     """
 
     class Config:
-        extra = Extra.forbid
+        extra = Extra.allow
+
+    @root_validator(pre=True)
+    def _reject_unknown_validators(cls, values: dict[str, Any]) -> dict[str, Any]:
+        patterns = ('^[a-zA-Z_][a-zA-Z0-9_]*(::[a-zA-Z_][a-zA-Z0-9_]*)+$',)
+        known = {field.alias for field in cls.__fields__.values()}
+        unknown = sorted(name for name in values if name not in known and not any(re.search(p, name) for p in patterns))
+        if unknown:
+            raise ValueError(f'unknown validators {unknown}, custom validators need a namespace-qualified name')
+        return values
 
     bounds__: Optional[list[Union[StrictInt, StrictFloat]]] = Field(
         None,
