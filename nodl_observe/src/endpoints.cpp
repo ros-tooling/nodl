@@ -199,6 +199,12 @@ std::vector<rosgraph_msgs::msg::Action> fold_actions(
     action.name = action_name;
     const std::string type_name = first_type(types);
     const std::string base = action_name + kActionInfix;
+    const auto present = [base](const auto & by_name, const auto & suffixes) {
+      return std::any_of(suffixes.begin(), suffixes.end(), [&](const auto & s) { return by_name.count(base + s) > 0; });
+    };
+    if (!present(services_by_name, kActionServiceSuffixes) && present(topics_by_name, kActionTopicSuffixes)) {
+      continue;
+    }
 
     for (const auto & suffix : kActionServiceSuffixes) {
       const std::string const_name = base + suffix;
