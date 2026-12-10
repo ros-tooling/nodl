@@ -158,9 +158,9 @@ class TopicEndpoint(BaseModel):
         None,
         description='Short name used for generated members and callbacks, preserving their type prefixes.\nDoes not change the ROS endpoint name.\n',
     )
-    type: constr(regex=r'^[a-zA-Z][a-zA-Z0-9_]*(/(msg|srv|action))?/[A-Z][a-zA-Z0-9]*$') = Field(
+    type: constr(regex=r'^[a-zA-Z][a-zA-Z0-9_]*(/(msg|srv|action))?/[A-Z][a-zA-Z0-9_]*$') = Field(
         ...,
-        description='ROS interface type, format ``package/(msg|srv|action)?/TypeName``.\nMiddle namespace is optional and may be determined by usage\ncontext (e.g. a publisher type implies ``msg``).\n',
+        description="ROS interface type, format ``package/(msg|srv|action)?/TypeName``.\nMiddle namespace is optional and may be determined by usage\ncontext (e.g. a publisher type implies ``msg``).\nA type name may hold an underscore, as the types generated for an\naction's topics and services do (``Fibonacci_FeedbackMessage``).\n",
         examples=[
             'std_msgs/msg/String',
             'std_msgs/String',
@@ -168,6 +168,7 @@ class TopicEndpoint(BaseModel):
             'std_srvs/srv/Trigger',
             'lifecycle_msgs/srv/ChangeState',
             'example_interfaces/action/Fibonacci',
+            'example_interfaces/action/Fibonacci_FeedbackMessage',
             'nav2_msgs/action/NavigateToPose',
         ],
     )
@@ -193,9 +194,9 @@ class ServiceEndpoint(BaseModel):
         None,
         description='Short name used for generated members and callbacks, preserving their type prefixes.\nDoes not change the ROS endpoint name.\n',
     )
-    type: constr(regex=r'^[a-zA-Z][a-zA-Z0-9_]*(/(msg|srv|action))?/[A-Z][a-zA-Z0-9]*$') = Field(
+    type: constr(regex=r'^[a-zA-Z][a-zA-Z0-9_]*(/(msg|srv|action))?/[A-Z][a-zA-Z0-9_]*$') = Field(
         ...,
-        description='ROS interface type, format ``package/(msg|srv|action)?/TypeName``.\nMiddle namespace is optional and may be determined by usage\ncontext (e.g. a publisher type implies ``msg``).\n',
+        description="ROS interface type, format ``package/(msg|srv|action)?/TypeName``.\nMiddle namespace is optional and may be determined by usage\ncontext (e.g. a publisher type implies ``msg``).\nA type name may hold an underscore, as the types generated for an\naction's topics and services do (``Fibonacci_FeedbackMessage``).\n",
         examples=[
             'std_msgs/msg/String',
             'std_msgs/String',
@@ -203,6 +204,7 @@ class ServiceEndpoint(BaseModel):
             'std_srvs/srv/Trigger',
             'lifecycle_msgs/srv/ChangeState',
             'example_interfaces/action/Fibonacci',
+            'example_interfaces/action/Fibonacci_FeedbackMessage',
             'nav2_msgs/action/NavigateToPose',
         ],
     )
@@ -228,9 +230,9 @@ class ActionEndpoint(BaseModel):
         None,
         description='Short name used for generated members and callbacks, preserving their type prefixes.\nDoes not change the ROS endpoint name.\n',
     )
-    type: constr(regex=r'^[a-zA-Z][a-zA-Z0-9_]*(/(msg|srv|action))?/[A-Z][a-zA-Z0-9]*$') = Field(
+    type: constr(regex=r'^[a-zA-Z][a-zA-Z0-9_]*(/(msg|srv|action))?/[A-Z][a-zA-Z0-9_]*$') = Field(
         ...,
-        description='ROS interface type, format ``package/(msg|srv|action)?/TypeName``.\nMiddle namespace is optional and may be determined by usage\ncontext (e.g. a publisher type implies ``msg``).\n',
+        description="ROS interface type, format ``package/(msg|srv|action)?/TypeName``.\nMiddle namespace is optional and may be determined by usage\ncontext (e.g. a publisher type implies ``msg``).\nA type name may hold an underscore, as the types generated for an\naction's topics and services do (``Fibonacci_FeedbackMessage``).\n",
         examples=[
             'std_msgs/msg/String',
             'std_msgs/String',
@@ -238,6 +240,7 @@ class ActionEndpoint(BaseModel):
             'std_srvs/srv/Trigger',
             'lifecycle_msgs/srv/ChangeState',
             'example_interfaces/action/Fibonacci',
+            'example_interfaces/action/Fibonacci_FeedbackMessage',
             'nav2_msgs/action/NavigateToPose',
         ],
     )

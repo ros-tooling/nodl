@@ -320,6 +320,26 @@ def test_publisher_type_without_middle_namespace():
     })
 
 
+def test_subscription_to_generated_action_type():
+    # A node may watch an action through its feedback topic without being its client.
+    validate({
+        'nodl_version': 2,
+        'subscriptions': [
+            {
+                'name': '/fib/_action/feedback',
+                'type': 'example_interfaces/action/Fibonacci_FeedbackMessage',
+                'qos': _MIN_QOS,
+            }
+        ],
+    })
+
+
+@pytest.mark.parametrize('type_', ['std_msgs/msg/string', 'std_msgs/msg/_String', 'std_msgs/msg/Str-ing'])
+def test_malformed_type_rejected(type_):
+    with pytest.raises(ValidationError):
+        validate({'nodl_version': 2, 'publishers': [{'name': '/t', 'type': type_, 'qos': _MIN_QOS}]})
+
+
 def test_qos_keep_all():
     validate({
         'nodl_version': 2,
