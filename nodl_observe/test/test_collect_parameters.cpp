@@ -11,9 +11,13 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <map>
 #include <memory>
+#include <string>
+#include <utility>
 
 #include "nodl_observe/parameters.hpp"
+#include "rcl_interfaces/msg/parameter_type.hpp"
 #include "rclcpp/rclcpp.hpp"
 
 using namespace std::chrono_literals;  // NOLINT(build/namespaces)
@@ -48,6 +52,47 @@ TEST(CollectParameters, ZeroTimeoutDegradesToEmpty)
   EXPECT_TRUE(descriptors.empty());
   EXPECT_TRUE(values.empty());
 
+  executor.remove_node(node->get_node_base_interface());
+}
+
+TEST(CollectParameters, UnsetParameterDoesNotHideTheOthers)
+{
+  using rcl_interfaces::msg::ParameterType;
+
+  // GetParameters answers a request for all names with no values at all
+  // when one of them is declared but unset (ros2/rclcpp#3470).
+  auto target = std::make_shared<rclcpp::Node>("_nodl_observe_unset_param_target");
+  target->declare_parameter("gain", 1.5);
+  target->declare_parameter("frame_id", std::string("base_link"));
+  target->declare_parameter("unset", rclcpp::ParameterType::PARAMETER_STRING);
+
+  auto node = std::make_shared<rclcpp::Node>("_nodl_observe_unset_param_test");
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(node->get_node_base_interface());
+  // Spinning the executor in collect_parameters also serves the target's parameter services.
+  executor.add_node(target->get_node_base_interface());
+
+  const auto [descriptors, values] =
+    nodl_observe::collect_parameters(*node, executor, target->get_fully_qualified_name(), 5s);
+
+  ASSERT_EQ(descriptors.size(), values.size());
+  std::map<std::string, std::pair<rcl_interfaces::msg::ParameterDescriptor, rcl_interfaces::msg::ParameterValue>>
+    by_name;
+  for (size_t i = 0; i < descriptors.size(); ++i) {
+    by_name[descriptors[i].name] = {descriptors[i], values[i]};
+  }
+
+  ASSERT_EQ(by_name.count("gain"), 1u);
+  EXPECT_EQ(by_name["gain"].second.type, ParameterType::PARAMETER_DOUBLE);
+  EXPECT_DOUBLE_EQ(by_name["gain"].second.double_value, 1.5);
+  ASSERT_EQ(by_name.count("frame_id"), 1u);
+  EXPECT_EQ(by_name["frame_id"].second.string_value, "base_link");
+  // The unset parameter is reported with its declared type and no value.
+  ASSERT_EQ(by_name.count("unset"), 1u);
+  EXPECT_EQ(by_name["unset"].first.type, ParameterType::PARAMETER_STRING);
+  EXPECT_EQ(by_name["unset"].second.type, ParameterType::PARAMETER_NOT_SET);
+
+  executor.remove_node(target->get_node_base_interface());
   executor.remove_node(node->get_node_base_interface());
 }
 

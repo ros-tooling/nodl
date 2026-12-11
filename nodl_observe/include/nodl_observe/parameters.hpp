@@ -34,6 +34,8 @@ ParameterPair build_parameters(
 /// driven by `executor`.  Returns ([], []) -- with a logged warning -- if the
 /// target is unresponsive or exposes no parameters; never throws (graceful
 /// degradation).  `timeout` is a shared ceiling across all round-trips.
+/// GetParameters answers with no values if any requested parameter is declared but unset.
+/// When that happens, each name is requested on its own, and an unset parameter is reported with a NOT_SET value.
 ParameterPair collect_parameters(
   rclcpp::Node & node,
   rclcpp::Executor & executor,
