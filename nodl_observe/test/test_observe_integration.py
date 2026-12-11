@@ -77,11 +77,12 @@ _isolate_ros_env()
 
 from example_interfaces.action import Fibonacci  # noqa: E402
 from example_interfaces.srv import AddTwoInts  # noqa: E402
-from rcl_interfaces.msg import ParameterDescriptor  # noqa: E402
+from rcl_interfaces.msg import ParameterDescriptor, ParameterType  # noqa: E402
 from rclpy.action import ActionClient, ActionServer  # noqa: E402
 from rclpy.duration import Duration  # noqa: E402
 from rclpy.executors import SingleThreadedExecutor  # noqa: E402
 from rclpy.node import Node  # noqa: E402
+from rclpy.parameter import Parameter  # noqa: E402
 from rclpy.qos import (  # noqa: E402
     DurabilityPolicy,
     HistoryPolicy,
@@ -260,6 +261,18 @@ def _build_s3(_ctx):
     node_b.create_service(AddTwoInts, 'b_add', lambda _req, resp: resp)
     ActionServer(node_b, Fibonacci, 'b_fib', lambda goal: goal)
     return [node_a, node_b]
+
+
+def _build_unset_parameter(_ctx):
+    """One parameter declared but unset, next to two that have values.
+
+    Not one of ``_SCENARIOS``: its observation has no fixture.
+    """
+    node = Node('with_unset', namespace='/unset')
+    node.declare_parameter('gain', 1.5)
+    node.declare_parameter('frame_id', 'base_link')
+    node.declare_parameter('unset', Parameter.Type.STRING)
+    return [node]
 
 
 # Each scenario: builder + the (target_fqn, channel_basename) pairs to observe.
@@ -661,6 +674,24 @@ class TestS3Isolation:
         msg_b = _live('s3_node_b')
         shared_b = _find(msg_b.subscriptions, '/s3/shared')
         assert shared_b.qos.reliability == _QoSMsg.RELIABILITY_BEST_EFFORT
+
+
+class TestUnsetParameter:
+    """GetParameters answers with no values if any requested parameter is unset."""
+
+    def test_unset_parameter_does_not_hide_the_others(self):
+        with _ScenarioGraph(_build_unset_parameter):
+            time.sleep(0.5)
+            msg = _observe_target('/unset/with_unset')
+        by_name = {d.name: (d, v) for d, v in zip(msg.parameters, msg.parameter_values)}
+        _, gain = by_name['gain']
+        assert abs(gain.double_value - 1.5) < 1e-9
+        _, frame_id = by_name['frame_id']
+        assert frame_id.string_value == 'base_link'
+        # Reported with its declared type and no value.
+        unset_desc, unset_value = by_name['unset']
+        assert unset_desc.type == ParameterType.PARAMETER_STRING
+        assert unset_value.type == ParameterType.PARAMETER_NOT_SET
 
 
 class TestDeterminism:
