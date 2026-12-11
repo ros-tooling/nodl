@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <future>
 #include <map>
 #include <memory>
 #include <string>
@@ -28,6 +29,66 @@ using DSeconds = std::chrono::duration<double>;
 DSeconds remaining_until(const Clock::time_point & deadline)
 {
   return std::chrono::duration_cast<DSeconds>(deadline - Clock::now());
+}
+
+// "'a', 'b'" for log messages.
+std::string quoted_list(const std::vector<std::string> & names)
+{
+  std::string out;
+  for (const auto & name : names) {
+    if (!out.empty()) {
+      out += ", ";
+    }
+    out += "'" + name + "'";
+  }
+  return out;
+}
+
+// The result of asking for each parameter's value on its own.
+struct SingleReads
+{
+  // The names whose request was answered, in request order, and their values.
+  std::vector<std::string> names;
+  std::vector<rcl_interfaces::msg::ParameterValue> values;
+  // Answered without a value: declared but unset, so their value is NOT_SET.
+  std::vector<std::string> unset;
+  // Not answered before the deadline, so left out.
+  std::vector<std::string> unanswered;
+};
+
+SingleReads get_parameters_one_by_one(
+  rclcpp::AsyncParametersClient & client,
+  rclcpp::Executor & executor,
+  const std::vector<std::string> & names,
+  const Clock::time_point & deadline)
+{
+  // Send every request before waiting, so that the round-trips overlap.
+  std::vector<std::shared_future<std::vector<rclcpp::Parameter>>> futures;
+  futures.reserve(names.size());
+  for (const auto & name : names) {
+    futures.push_back(client.get_parameters({name}));
+  }
+
+  SingleReads reads;
+  for (size_t i = 0; i < names.size(); ++i) {
+    const DSeconds remaining = remaining_until(deadline);
+    if (
+      remaining.count() <= 0.0 ||
+      executor.spin_until_future_complete(futures[i], remaining) != rclcpp::FutureReturnCode::SUCCESS)
+    {
+      reads.unanswered.push_back(names[i]);
+      continue;
+    }
+    const std::vector<rclcpp::Parameter> result = futures[i].get();
+    reads.names.push_back(names[i]);
+    if (result.empty()) {
+      reads.unset.push_back(names[i]);
+      reads.values.emplace_back();  // PARAMETER_NOT_SET
+    } else {
+      reads.values.push_back(result.front().get_value_message());
+    }
+  }
+  return reads;
 }
 
 }  // namespace
@@ -139,13 +200,34 @@ ParameterPair collect_parameters(
     // get_parameters yields rclcpp::Parameter objects; their value messages are
     // positionally aligned to `names` (the request order).
     const std::vector<rclcpp::Parameter> params = get_future.get();
-    std::vector<rcl_interfaces::msg::ParameterValue> values;
-    values.reserve(params.size());
-    for (const auto & p : params) {
-      values.push_back(p.get_value_message());
+    if (params.size() == names.size()) {
+      std::vector<rcl_interfaces::msg::ParameterValue> values;
+      values.reserve(params.size());
+      for (const auto & p : params) {
+        values.push_back(p.get_value_message());
+      }
+      return build_parameters(names, descriptors, values);
     }
 
-    return build_parameters(names, descriptors, values);
+    // Fewer values than names: GetParameters answers with no values at all
+    // if any requested parameter is declared but unset (ros2/rclcpp#3470, ros2/rclpy#1807).
+    // Ask for each name on its own, so that one unset parameter does not hide the others.
+    const SingleReads reads = get_parameters_one_by_one(*client, executor, names, deadline);
+    if (!reads.unset.empty()) {
+      RCLCPP_WARN(
+        logger,
+        "Parameters on '%s' are declared but unset: %s; reporting them without a value.",
+        target_fqn.c_str(),
+        quoted_list(reads.unset).c_str());
+    }
+    if (!reads.unanswered.empty()) {
+      RCLCPP_WARN(
+        logger,
+        "Could not read parameters on '%s' in time: %s; leaving them out.",
+        target_fqn.c_str(),
+        quoted_list(reads.unanswered).c_str());
+    }
+    return build_parameters(reads.names, descriptors, reads.values);
   } catch (const std::exception & e) {
     // Graceful-degradation contract: a target that dies or tears its parameter
     // services down mid-observation must degrade to empty arrays, never fail.
