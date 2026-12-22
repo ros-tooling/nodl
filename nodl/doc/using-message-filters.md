@@ -1,7 +1,7 @@
 # Synchronizing subscriptions with message filters
 
-Messages that describe the same instant can arrive at different times.
-Use `message_filters` to pair a point cloud with the occupancy grid that has the same timestamp.
+A point cloud and an occupancy grid from the same sensor scan can arrive at different times.
+Use `message_filters` to match them by timestamp and process them together in one callback.
 
 Declare both subscriptions in NoDL:
 
