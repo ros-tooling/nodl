@@ -1,6 +1,9 @@
 # Synchronizing subscriptions with message filters
 
-To pair an occupancy grid and a point cloud by timestamp, declare both subscriptions in NoDL:
+Messages that describe the same instant can arrive at different times.
+Use `message_filters` to pair a point cloud with the occupancy grid that has the same timestamp.
+
+Declare both subscriptions in NoDL:
 
 ```yaml
 nodl_version: 2
