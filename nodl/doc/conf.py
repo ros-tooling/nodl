@@ -58,6 +58,8 @@ else:
 
 extlinks = {
     'repo': (f'https://github.com/ros-tooling/nodl/blob/{_repo_ref}/%s', '%s'),
+    # Package overviews are staged in _generated/packages/<package>/.
+    'guide': ('../../../%s.html', '%s'),
 }
 
 myst_enable_extensions = [

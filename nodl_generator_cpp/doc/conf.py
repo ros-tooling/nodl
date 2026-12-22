@@ -23,4 +23,5 @@ intersphinx_mapping = {
 # Standalone builds have no RTD ref to pin, so they point at main.
 extlinks = {
     'repo': ('https://github.com/ros-tooling/nodl/blob/main/%s', '%s'),
+    'guide': ('https://nodl.readthedocs.io/en/latest/%s.html', '%s'),
 }

@@ -305,6 +305,8 @@ int main(int argc, char ** argv)
 }
 ```
 
+See {guide}`Synchronizing subscriptions with message filters <using-message-filters>`.
+
 ## Generated class layout
 
 The generated class uses visibility to separate concerns:
