@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import datetime
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable
 
 import yaml
@@ -207,13 +209,22 @@ def _generate(
 
 
 def main() -> int:
-    rc = _generate(
-        NODL_SCHEMA,
-        NODL_OUTPUT,
-        'NodlDocument',
-        strict_types=('int', 'float'),
-        postprocess=_allow_custom_validators,
-    )
+    # The loader normalizes nested parameter declarations before constructing NodlDocument.
+    # Generate the model for that flat representation, reusing the schema's leaf definition.
+    schema = yaml.safe_load(NODL_SCHEMA.read_text(encoding='utf-8'))
+    entry = schema['definitions'].pop('parameter_entry')
+    schema['properties']['parameters']['additionalProperties'] = entry['then']
+    with TemporaryDirectory() as tmp_dir:
+        model_schema = Path(tmp_dir) / NODL_SCHEMA.name
+        model_schema.write_text(yaml.safe_dump(schema, sort_keys=False), encoding='utf-8')
+        shutil.copyfile(PARAMETER_SCHEMA, model_schema.parent / PARAMETER_SCHEMA.name)
+        rc = _generate(
+            model_schema,
+            NODL_OUTPUT,
+            'NodlDocument',
+            strict_types=('int', 'float'),
+            postprocess=_allow_custom_validators,
+        )
     if rc != 0:
         return rc
     rc = _generate(CODEGEN_CPP_SCHEMA, CODEGEN_CPP_OUTPUT, 'CodegenCpp')
