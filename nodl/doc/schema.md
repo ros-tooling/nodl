@@ -47,6 +47,34 @@ Declaring a parameter twice, such as `colour.r` in both forms, is an error.
 Parameters may share a namespace, but a parameter cannot also be that namespace.
 For example, declaring both `colour` and `colour.r` is invalid, including when the declarations come from different included documents.
 
+### Mapped parameters
+
+Use `generate_parameter_library`'s `__map_<keys>` syntax to repeat fields for each name in a top-level `string_array`.
+
+```yaml
+parameters:
+  joints:
+    type: string_array
+    read_only: true
+    validation:
+      unique<>: []
+  gains:
+    __map_joints:
+      p: {type: double}
+      d: {type: double, default_value: 0.0}
+```
+
+With `joints: [shoulder, elbow]` in the ROS parameter file, the generated listener declares
+`gains.shoulder.p`, `gains.shoulder.d`, `gains.elbow.p` and `gains.elbow.d` at initialization.
+Supply both `p` values.
+Each `d` defaults to `0.0`.
+Here `read_only` fixes the list at startup and `unique<>` rejects duplicate names.
+
+The C++ and Python generators check the key reference after resolving includes.
+Use one map per group, without fixed siblings or nested maps.
+Keep the key array name unambiguous in enclosing groups.
+The dotted spelling `gains.__map_joints.p` works too.
+
 ### Parameter types, defaults, and validators
 
 Validation also enforces rules that JSON Schema cannot express.

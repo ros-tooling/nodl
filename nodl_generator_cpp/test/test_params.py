@@ -32,6 +32,24 @@ def test_generate_genparamlib_yaml_preserves_integer_validation_values():
     assert [type(value) for value in parameter['validation']['bounds<>']] == [int, int]
 
 
+def test_mapped_parameter_header(tmp_path):
+    doc = parse_nodl("""
+nodl_version: 2
+parameters:
+  joints: {type: string_array}
+  gains:
+    __map_joints:
+      p: {type: double}
+""")
+    assert doc.parameters is not None
+    path = tmp_path / 'controller_parameters.yaml'
+    path.write_text(generate_genparamlib_yaml('controller', doc.parameters).content, encoding='utf-8')
+    header = generate_parameter_header(path).content
+    assert 'gains.joints_map[' in header
+    assert 'updated_params.joints)' in header
+    assert '__map_joints' not in header
+
+
 def test_custom_validator_reaches_the_parameter_header(tmp_path):
     doc = parse_nodl(
         """
