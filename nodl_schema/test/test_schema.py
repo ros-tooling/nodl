@@ -132,6 +132,79 @@ def test_dotted_parameter_names_are_valid():
     })
 
 
+def test_nested_and_dotted_parameters_produce_the_same_model():
+    nested = parse_nodl("""
+nodl_version: 2
+parameters:
+  camera:
+    exposure:
+      auto: {type: bool}
+    format.type: {type: string, default_value: rgb}
+    mode:
+      type: {type: string}
+  camera.exposure.gain: {type: double, default_value: 1.0}
+""")
+    dotted = parse_nodl("""
+nodl_version: 2
+parameters:
+  camera.exposure.auto: {type: bool}
+  camera.format.type: {type: string, default_value: rgb}
+  camera.mode.type: {type: string}
+  camera.exposure.gain: {type: double, default_value: 1.0}
+""")
+    assert dump_nodl(nested) == dump_nodl(dotted)
+    assert nested.parameters is not None and dotted.parameters is not None
+    assert list(nested.parameters) == list(dotted.parameters)
+
+
+def test_nested_parameters_keep_yaml_aliases():
+    doc = parse_nodl("""
+nodl_version: 2
+parameters:
+  front: &camera
+    gain: {type: double, default_value: 1.0}
+  rear: *camera
+  side: {<<: [*camera, {offset: {type: int}}]}
+""")
+    assert doc.parameters is not None
+    assert doc.parameters['front.gain'] == doc.parameters['rear.gain'] == doc.parameters['side.gain']
+    assert 'side.offset' in doc.parameters
+
+
+@pytest.mark.parametrize(
+    'parameters,message',
+    [
+        ('  colour: {r: {type: double}}\n  colour.r: {type: double}', "duplicate parameter name 'colour.r'"),
+        ('  colour.r: {type: double}\n  colour: {r: {type: double}}', "duplicate parameter name 'colour.r'"),
+        ('  colour:\n    r: {type: double}\n    r: {type: double}', "duplicate YAML key 'parameters.colour.r'"),
+        ('  colour: {type: double}\n  colour: {r: {type: double}}', "duplicate YAML key 'parameters.colour'"),
+        (
+            '  camera: {exposure: {type: double}}\n  camera.exposure.gain: {type: double}',
+            'cannot also be a parameter namespace',
+        ),
+        ('  camera: {exposure: {type: map}}', None),
+        ('  camera: {exposure: {}}', None),
+        (
+            '  camera:\n    <<: {gain: {type: double}}\n    <<: {offset: {type: int}}',
+            "duplicate YAML key 'parameters.camera.<<'",
+        ),
+        ('  camera: {<<: {gain: {type: double}, gain: {type: int}}}', 'duplicate YAML key.*camera.gain'),
+        ('  camera: {<<: &a {gain: *a}}', 'recursive parameter group'),
+        ('  camera: {<<: [{gain: {type: int}}, {gain: {type: int}, gain: {type: bool}}]}', 'duplicate YAML key'),
+        ('  camera: &camera {exposure: *camera}', 'recursive parameter group'),
+        ('  camera: {exposure: {type: double, default_value: bad}}', 'camera.exposure.*default_value'),
+    ],
+)
+def test_invalid_nested_parameters(parameters, message):
+    with pytest.raises(ValidationError, match=message):
+        parse_nodl(f'nodl_version: 2\nparameters:\n{parameters}\n')
+
+
+def test_duplicate_parameters_sections_are_rejected():
+    with pytest.raises(ValidationError, match="duplicate YAML key 'parameters'"):
+        parse_nodl('nodl_version: 2\nparameters: {gain: {type: double}}\nparameters: {}\n')
+
+
 @pytest.mark.parametrize(
     'parameters',
     [

@@ -274,9 +274,9 @@ def test_collision_between_two_includes_errors(docs):
 
 
 def test_parameter_collision_errors(docs):
-    ref = docs.add('p', _param_doc(gain='double'))
-    base = NodlDocument(parameters={'gain': ParameterDefinition(type='int')}, include=_refs(ref))
-    with pytest.raises(MergeError, match='gain'):
+    ref = docs.add_text('p', 'nodl_version: 2\nparameters:\n  control:\n    gain: {type: double}\n')
+    base = NodlDocument(parameters={'control.gain': ParameterDefinition(type='int')}, include=_refs(ref))
+    with pytest.raises(MergeError, match='control.gain'):
         merge_documents(resolve_document(base).flatten())
 
 

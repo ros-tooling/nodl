@@ -86,31 +86,79 @@ def load_schema() -> dict:
     return load_schema_file(_NODL_SCHEMA)
 
 
+def _validate_and_normalize(data: dict) -> dict:
+    schema_validator(_NODL_SCHEMA, _PARAMETER_SCHEMA).validate(data)
+
+    if 'parameters' not in data:
+        return data
+
+    parameters = {}
+
+    def flatten(entries: dict, prefix: str = '') -> None:
+        for key, entry in entries.items():
+            name = prefix + key
+            if not isinstance(entry.get('type'), str):
+                flatten(entry, prefix=f'{name}.')
+                continue
+            if name in parameters:
+                raise ValidationError(f'duplicate parameter name {name!r}')
+            parameters[name] = entry
+
+    flatten(data['parameters'])
+    if error := validate_parameter_names(parameters) or validate_parameter_definitions(parameters):
+        raise ValidationError(error)
+    return {**data, 'parameters': parameters}
+
+
 def validate(data: dict) -> None:
     """Validate a plain dict against the NoDL schema and semantic constraints.
 
     Raises jsonschema.ValidationError on failure.
     """
-    schema_validator(_NODL_SCHEMA, _PARAMETER_SCHEMA).validate(data)
+    _validate_and_normalize(data)
 
-    parameters = data.get('parameters')
-    if not isinstance(parameters, dict):
-        return
 
-    if error := validate_parameter_names(parameters) or validate_parameter_definitions(parameters):
-        raise ValidationError(error)
+def _check_parameter_yaml(node: yaml.Node, path: str = '', ancestors: tuple[yaml.Node, ...] = ()) -> None:
+    """Check raw keys and aliases before YAML merges or dict construction can hide them."""
+    if node in ancestors:
+        raise ValidationError(f'recursive parameter group {path!r}')
+
+    parents = (*ancestors, node)
+    if isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            _check_parameter_yaml(item, path, parents)
+    elif isinstance(node, yaml.MappingNode):
+        seen = set()
+        for key, value in node.value:
+            if not isinstance(key, yaml.ScalarNode):
+                continue
+            merge = key.tag == 'tag:yaml.org,2002:merge'
+            if not path and not merge and key.value != 'parameters':
+                continue
+            name = f'{path}.{key.value}' if path else key.value
+            identity = (key.tag, key.value)
+            if identity in seen:
+                raise ValidationError(f'duplicate YAML key {name!r}')
+            seen.add(identity)
+            _check_parameter_yaml(value, path if merge else name, parents)
+
+
+class _NodlLoader(yaml.SafeLoader):
+    def construct_document(self, node):
+        _check_parameter_yaml(node)
+        return super().construct_document(node)
 
 
 def parse_nodl(data: Union[str, bytes, IO]) -> NodlDocument:
-    data = yaml.safe_load(data)
-    if not isinstance(data, dict):
+    document = yaml.load(data, Loader=_NodlLoader)
+    if not isinstance(document, dict):
         raise ValueError('NoDL document must be a YAML/JSON mapping at the top level')
 
-    validate(data)
+    document = _validate_and_normalize(document)
 
     # parse_obj is pydantic v1 API, retained as a deprecated alias in v2.
     # Used so this module works against both rosdep-shipped pydantic v1 (humble/jazzy) and v2 (lyrical+).
-    doc = NodlDocument.parse_obj(data)
+    doc = NodlDocument.parse_obj(document)
 
     return doc
 

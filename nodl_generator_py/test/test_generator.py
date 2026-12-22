@@ -249,6 +249,31 @@ def test_cli_writes_generated_module(tmp_path):
     )
 
 
+def test_cli_generates_mapped_parameters(tmp_path):
+    (tmp_path / 'keys.nodl.yaml').write_text(
+        'nodl_version: 2\nparameters:\n  joints: {type: string_array}\n', encoding='utf-8'
+    )
+    source = tmp_path / 'controller.nodl.yaml'
+    source.write_text(
+        """
+nodl_version: 2
+include:
+  - ref: local://keys.nodl.yaml
+parameters:
+  gains:
+    __map_joints:
+      p: {type: double}
+""",
+        encoding='utf-8',
+    )
+    assert main(['--nodl-file', str(source), '--output-dir', str(tmp_path), '--target-name', 'controller_base']) == 0
+    module = (tmp_path / 'controller_base_parameters.py').read_text(encoding='utf-8')
+    ast.parse(module)
+    assert 'in updated_params.joints:' in module
+    assert 'gains.get_entry(' in module
+    assert '__map_joints' not in module
+
+
 def test_cli_writes_transitive_cmake_dependencies(tmp_path):
     included = tmp_path / 'included.nodl.yaml'
     included.write_text('nodl_version: 2\n', encoding='utf-8')
