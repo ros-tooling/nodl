@@ -1,9 +1,6 @@
-# Using message filters with generated C++ subscriptions
+# Synchronizing subscriptions with message filters
 
-Keep the subscriptions in the NoDL description and connect them to `message_filters` in the handwritten subclass.
-For example, use `ExactTime` to process an occupancy grid and a point cloud when their `header.stamp` values match.
-
-Declare both subscriptions in the `.nodl.yaml` file, with QoS compatible with the publishers:
+To pair an occupancy grid and a point cloud by timestamp, declare both subscriptions in NoDL:
 
 ```yaml
 nodl_version: 2
@@ -14,21 +11,14 @@ include:
 subscriptions:
   - name: input_occupancy_grid_map
     type: nav_msgs/msg/OccupancyGrid
-    qos:
-      history: KEEP_LAST
-      depth: 5
-      reliability: RELIABLE
+    qos: {history: KEEP_LAST, depth: 5, reliability: RELIABLE}
   - name: input_pointcloud
     type: sensor_msgs/msg/PointCloud2
-    qos:
-      history: KEEP_LAST
-      depth: 5
-      reliability: BEST_EFFORT
+    qos: {history: KEEP_LAST, depth: 5, reliability: BEST_EFFORT}
 ```
 
-Generate `grid_cloud_base` with `nodl_generate_cpp`, replacing `my_package` in the include below with your package name.
-Add `message_filters` as a package dependency and link it to the handwritten node target.
-In the subclass, give each subscription a `PassThrough` filter and connect both filters to the synchronizer.
+Generate `grid_cloud_base` in `my_package` with `nodl_generate_cpp` and link the C++ node against `message_filters`.
+In the handwritten subclass, forward each message to a `PassThrough` filter:
 
 ```cpp
 #include "my_package/grid_cloud_base.hpp"
@@ -71,6 +61,5 @@ private:
 };
 ```
 
-The executor uses each subscription's callback group to determine when its callback can run.
-The callback forwards the message to its filter with `add()`.
-When the timestamps match, the synchronizer invokes `sync_callback` inside the subscription callback that completes the pair.
+Each subscription's callback group controls when the executor can run its callback.
+When the `header.stamp` values match, the `ExactTime` synchronizer calls `sync_callback` inside the subscription callback that completes the pair.
