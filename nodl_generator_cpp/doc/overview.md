@@ -305,6 +305,8 @@ int main(int argc, char ** argv)
 }
 ```
 
+To pair messages from two subscriptions by timestamp, see {guide}`Using message filters with generated C++ subscriptions <using-message-filters>`.
+
 ## Generated class layout
 
 The generated class uses visibility to separate concerns:
