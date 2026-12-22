@@ -50,11 +50,13 @@ properties:
   parameters:
     type: object
     description: |
-      ROS parameters declared by this node, keyed by parameter name.
+      ROS parameters declared by this node, using dotted names or nested groups.
       Parameter shape is borrowed from ``generate_parameter_library``
       (see ``parameter.schema.yaml``).
+    propertyNames:
+      type: string
     additionalProperties:
-      $ref: parameter.schema.yaml#/definitions/parameter_definition
+      $ref: '#/definitions/parameter_entry'
 
   publishers:
     type: array
@@ -93,6 +95,24 @@ properties:
       $ref: '#/definitions/action_endpoint'
 
 definitions:
+  parameter_entry:
+    description: A parameter definition or a nonempty group of parameter entries.
+    type: object
+    if:
+      required: [type]
+      properties:
+        type:
+          not:
+            type: object
+    then:
+      $ref: parameter.schema.yaml#/definitions/parameter_definition
+    else:
+      minProperties: 1
+      propertyNames:
+        type: string
+      additionalProperties:
+        $ref: '#/definitions/parameter_entry'
+
   reference:
     type: object
     description: A reference to another NoDL document.

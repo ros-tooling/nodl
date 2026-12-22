@@ -30,16 +30,20 @@ The ``byte_array`` parameter type represents a sequence of byte integers from ``
 
 ### Parameter names and namespaces
 
-Dotted parameter names remain flat keys in NoDL:
+Use nested groups or dotted names to declare parameters.
+These declarations produce the ROS parameters `colour.r` and `colour.g`.
 
 ```yaml
 parameters:
-  colour.r:
-    type: double
+  colour:
+    r:
+      type: double
   colour.g:
     type: double
 ```
 
+The loader flattens groups to dotted names before creating the typed model.
+Declaring a parameter twice, such as `colour.r` in both forms, is an error.
 Parameters may share a namespace, but a parameter cannot also be that namespace.
 For example, declaring both `colour` and `colour.r` is invalid, including when the declarations come from different included documents.
 

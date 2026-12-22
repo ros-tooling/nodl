@@ -488,7 +488,7 @@ class NodlDocument(BaseModel):
     )
     parameters: Optional[dict[str, ParameterDefinition]] = Field(
         None,
-        description='ROS parameters declared by this node, keyed by parameter name.\nParameter shape is borrowed from ``generate_parameter_library``\n(see ``parameter.schema.yaml``).\n',
+        description='ROS parameters declared by this node, using dotted names or nested groups.\nParameter shape is borrowed from ``generate_parameter_library``\n(see ``parameter.schema.yaml``).\n',
     )
     publishers: Optional[list[TopicEndpoint]] = Field(None, description='Topic publishers exposed by this node.')
     subscriptions: Optional[list[TopicEndpoint]] = Field(None, description='Topic subscriptions consumed by this node.')
